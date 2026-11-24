@@ -6,6 +6,8 @@ import (
 	"io/fs"
 	"path"
 	"strings"
+	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"golang.org/x/text/encoding/traditionalchinese"
@@ -131,4 +133,24 @@ func decodeArticle(raw []byte, encoding string, report func(int)) (string, error
 		return "", fmt.Errorf("未知的文章編碼 %q", encoding)
 	}
 	return result.String(), nil
+}
+
+func plainText(text string) string {
+	return strings.Map(func(char rune) rune {
+		if char == '\n' || unicode.IsPrint(char) {
+			return char
+		}
+		return -1
+	}, text)
+}
+
+func (article catalogArticle) byline() string {
+	author := plainText(article.author)
+	if article.createdAt.Valid {
+		if author != "" {
+			author += " · "
+		}
+		author += time.Unix(article.createdAt.Int64, 0).UTC().Format("2006-01-02 15:04 UTC")
+	}
+	return author
 }

@@ -155,15 +155,6 @@ func (term *console) line(limit int) (string, error) {
 	}
 }
 
-func consoleText(text string) string {
-	return strings.Map(func(char rune) rune {
-		if char == '\n' || unicode.IsPrint(char) {
-			return char
-		}
-		return -1
-	}, text)
-}
-
 func runConsole(ctx context.Context, conn io.ReadWriter, c *catalog, p principal) {
 	term := &console{input: bufio.NewReader(conn), out: conn}
 	if term.print("Athena BBS／UTF-8 SSH，輸入 help 查看指令。\n") != nil {
@@ -249,11 +240,11 @@ func consoleCommand(ctx context.Context, c *catalog, p principal, term *console,
 		if err != nil {
 			return errUnavailable
 		}
-		title := consoleText(article.title)
-		if article.author != "" {
-			title += "／" + consoleText(article.author)
+		title := plainText(article.title)
+		if byline := article.byline(); byline != "" {
+			title += "\n" + byline
 		}
-		return term.print(title + "\n" + consoleText(article.body) + "\n")
+		return term.print(title + "\n" + plainText(article.body) + "\n")
 	case len(args) == 1 && args[0] == "invite":
 		code, err := c.issueCode(ctx, p, "", time.Now())
 		if err != nil {
@@ -276,7 +267,7 @@ func printEntries(term *console, entries []catalogEntry, err error) error {
 		return err
 	}
 	for _, entry := range entries {
-		if err := term.print(fmt.Sprintf("%d %s\n", entry.id, consoleText(entry.title))); err != nil {
+		if err := term.print(fmt.Sprintf("%d %s\n", entry.id, plainText(entry.title))); err != nil {
 			return err
 		}
 	}

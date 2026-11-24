@@ -132,7 +132,7 @@ func consoleBoardCommand(ctx context.Context, c *catalog, p principal, term *con
 			if event.hidden {
 				action = "隱藏"
 			}
-			if err := term.print(fmt.Sprintf("%s %s %s %s\n", time.Unix(event.at, 0).UTC().Format(time.RFC3339), event.actor, action, consoleText(event.reason))); err != nil {
+			if err := term.print(fmt.Sprintf("%s %s %s %s\n", time.Unix(event.at, 0).UTC().Format(time.RFC3339), event.actor, action, plainText(event.reason))); err != nil {
 				return err
 			}
 		}

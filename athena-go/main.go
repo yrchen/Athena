@@ -10,6 +10,7 @@ import (
 	"io/fs"
 	"log"
 	"net"
+	"net/http"
 	"os"
 	"time"
 
@@ -31,6 +32,7 @@ func run() error {
 	database := flag.String("db", "", "SQLite 檔案路徑，省略時使用記憶體示範站")
 	demo := flag.Bool("demo", false, "以合成資料初始化新資料庫")
 	sshAddr := flag.String("ssh-listen", "", "UTF-8 SSH 監聽位址")
+	webAddr := flag.String("web-listen", "", "Web 唯讀瀏覽監聽位址")
 	keyFile := flag.String("ssh-key", "", "SSH 主機私鑰檔案")
 	legacyRoot := flag.String("legacy-root", "", "舊站備份唯讀目錄")
 	legacyFormat := flag.String("legacy-format", "", "舊站備份格式")
@@ -114,6 +116,25 @@ func run() error {
 		go serveConnections("SSH", listener, 32, func(conn net.Conn) {
 			serveSSH(ctx, conn, config, c)
 		})
+	}
+
+	if *webAddr != "" {
+		listener, err := net.Listen("tcp", *webAddr)
+		if err != nil {
+			return err
+		}
+		defer listener.Close()
+		web := &http.Server{
+			Handler: publicWeb(c), ReadHeaderTimeout: 5 * time.Second,
+			WriteTimeout: 15 * time.Second, IdleTimeout: 30 * time.Second, MaxHeaderBytes: 16 * 1024,
+		}
+		defer web.Close()
+		log.Printf("Athena Web %s", listener.Addr())
+		go func() {
+			if err := web.Serve(listener); err != nil && !errors.Is(err, http.ErrServerClosed) {
+				log.Printf("Web: %v", err)
+			}
+		}()
 	}
 
 	serveConnections("Telnet", telnet, 128, func(conn net.Conn) {

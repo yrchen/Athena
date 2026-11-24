@@ -151,6 +151,7 @@ type catalogEntry struct {
 }
 
 type catalogArticle struct {
+	boardID   int64
 	title     string
 	body      string
 	author    string
@@ -172,6 +173,13 @@ func (reader catalogReader) boards(ctx context.Context) ([]catalogEntry, error) 
 	return reader.list(ctx, "SELECT id, title FROM boards WHERE "+readableBoard+" ORDER BY id", reader.access)
 }
 
+func (reader catalogReader) board(ctx context.Context, id int64) (catalogEntry, error) {
+	var entry catalogEntry
+	err := reader.db.QueryRowContext(ctx, "SELECT id, title FROM boards WHERE id = ? AND "+readableBoard,
+		id, sql.Named("member", reader.access)).Scan(&entry.id, &entry.title)
+	return entry, err
+}
+
 func (reader catalogReader) articles(ctx context.Context, boardID int64) ([]catalogEntry, error) {
 	return reader.list(ctx, `
 SELECT articles.id, articles.title
@@ -184,10 +192,10 @@ ORDER BY legacy_articles.position IS NULL, legacy_articles.position, articles.id
 func (reader catalogReader) article(ctx context.Context, id int64) (catalogArticle, error) {
 	var article catalogArticle
 	err := reader.db.QueryRowContext(ctx, `
-SELECT articles.title, articles.body, articles.author_name, articles.created_at
+SELECT articles.board_id, articles.title, articles.body, articles.author_name, articles.created_at
 FROM articles JOIN boards ON boards.id = articles.board_id
 WHERE articles.id = ? AND `+readableArticle, id, sql.Named("member", reader.access), sql.Named("staff", reader.staff), sql.Named("viewer", reader.viewerID)).
-		Scan(&article.title, &article.body, &article.author, &article.createdAt)
+		Scan(&article.boardID, &article.title, &article.body, &article.author, &article.createdAt)
 	return article, err
 }
 

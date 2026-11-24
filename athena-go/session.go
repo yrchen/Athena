@@ -192,6 +192,9 @@ func (s *session) navigate(ctx context.Context, pressed key) error {
 			}
 			s.articleTitle = article.title
 			body := article.body
+			if byline := article.byline(); byline != "" {
+				body = byline + "\n\n" + body
+			}
 			if s.big5 {
 				s.articleTitle = prepareBig5(article.title, fmt.Sprintf("文章 %d 標題", entry.id), s.report)
 				body = prepareBig5(body, fmt.Sprintf("文章 %d 內文", entry.id), s.report)
