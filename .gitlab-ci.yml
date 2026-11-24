@@ -6,6 +6,8 @@ workflow:
     - if: '$CI_COMMIT_BRANCH'
 
 go:verify:
+  # Available ARM runners cannot run Go race detection with their 47-bit VMA.
+  tags: [amd64]
   image: golang:1.27.4-bookworm
   script:
     - cd athena-go
