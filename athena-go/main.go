@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"embed"
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -31,7 +32,16 @@ func run() error {
 	demo := flag.Bool("demo", false, "以合成資料初始化新資料庫")
 	sshAddr := flag.String("ssh-listen", "", "UTF-8 SSH 監聽位址")
 	keyFile := flag.String("ssh-key", "", "SSH 主機私鑰檔案")
+	legacyRoot := flag.String("legacy-root", "", "舊站備份唯讀目錄")
+	legacyFormat := flag.String("legacy-format", "", "舊站備份格式")
 	flag.Parse()
+	if flag.Arg(0) == "preflight" {
+		report, err := scanLegacy(*legacyRoot, *legacyFormat, flag.Args()[1:], nil, nil)
+		if err != nil {
+			return err
+		}
+		return json.NewEncoder(os.Stdout).Encode(report)
+	}
 	if (*sshAddr != "" || flag.NArg() != 0) && *database == "" {
 		return errors.New("SSH 與管理指令須指定 -db")
 	}
@@ -44,8 +54,8 @@ func run() error {
 		return backupDatabase(ctx, *database, flag.Arg(1))
 	case flag.NArg() == 1 && flag.Arg(0) == "check":
 		return checkDatabase(ctx, *database)
-	case flag.NArg() != 0 && (flag.NArg() != 2 || flag.Arg(0) != "bootstrap"):
-		return errors.New("管理指令：bootstrap 帳號、backup 目的檔案或 check")
+	case flag.NArg() != 0 && flag.Arg(0) != "import" && (flag.NArg() != 2 || flag.Arg(0) != "bootstrap"):
+		return errors.New("管理指令：bootstrap 帳號、backup 目的檔案、check、preflight 看板或 import 看板")
 	}
 	var seed fs.FS
 	if *demo || *database == "" {
@@ -56,6 +66,13 @@ func run() error {
 		return err
 	}
 	defer c.Close()
+	if flag.Arg(0) == "import" {
+		report, err := c.importLegacy(ctx, *legacyRoot, *legacyFormat, flag.Args()[1:])
+		if err != nil {
+			return err
+		}
+		return json.NewEncoder(os.Stdout).Encode(report)
+	}
 
 	if flag.NArg() != 0 {
 		if !term.IsTerminal(int(os.Stdin.Fd())) {

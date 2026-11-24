@@ -79,7 +79,7 @@ func migrateCatalog(ctx context.Context, db *sql.DB, demo fs.FS, report func(str
 	if err := tx.QueryRowContext(ctx, "PRAGMA user_version").Scan(&version); err != nil {
 		return err
 	}
-	migrations := []string{createCatalogSchema, accountSchema, boardSchema}
+	migrations := []string{createCatalogSchema, accountSchema, boardSchema, legacySchema}
 	if version < 0 || version > len(migrations) {
 		return fmt.Errorf("此程式不支援資料庫版本 %d", version)
 	}
@@ -176,8 +176,9 @@ func (reader catalogReader) articles(ctx context.Context, boardID int64) ([]cata
 	return reader.list(ctx, `
 SELECT articles.id, articles.title
 FROM articles JOIN boards ON boards.id = articles.board_id
+LEFT JOIN legacy_articles ON legacy_articles.article_id = articles.id
 WHERE boards.id = ? AND `+readableArticle+`
-ORDER BY articles.id`, boardID, sql.Named("member", reader.access), sql.Named("staff", reader.staff), sql.Named("viewer", reader.viewerID))
+ORDER BY legacy_articles.position IS NULL, legacy_articles.position, articles.id`, boardID, sql.Named("member", reader.access), sql.Named("staff", reader.staff), sql.Named("viewer", reader.viewerID))
 }
 
 func (reader catalogReader) article(ctx context.Context, id int64) (catalogArticle, error) {

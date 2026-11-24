@@ -47,6 +47,8 @@ ssh -p 2222 operator@127.0.0.1
 
 站務用 `mkboard public` 或 `mkboard members` 建板，用 `moderator 看板編號 帳號` 指派板主。板主可用 `hide 文章編號` 和 `restore 文章編號` 更新自己管理看板的文章，並用 `audit 文章編號` 查看板務紀錄。
 
+維運步驟見 [單機維運](OPERATIONS.md)。舊資料預檢與匯入見 [舊站公開內容匯入](LEGACY.md)。
+
 ## 驗證
 
 ```sh
