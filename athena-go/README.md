@@ -1,6 +1,8 @@
 # Athena Go 版
 
-這是 Athena BBS 的唯讀 Telnet 版本。可使用合成資料體驗，或從 SQLite 檔案讀取公開看板與文章。
+Athena BBS 的 Go 版提供唯讀 Telnet、UTF-8 SSH 會員操作和公開 Web 閱讀。可用合成資料試用，或指定本機 SQLite 檔案。
+
+程式入口、權限與資料流見 [架構圖](ARCHITECTURE.md)。
 
 ## 執行
 
