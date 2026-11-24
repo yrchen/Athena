@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -15,7 +17,13 @@ import (
 )
 
 func TestGuestReadsBig5Article(t *testing.T) {
-	boards, err := loadBoards(fixtures, t.Logf)
+	path := filepath.Join(t.TempDir(), "athena.sqlite")
+	catalog, err := openCatalog(t.Context(), path, fixtures, t.Logf)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer catalog.Close()
+	before, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -36,7 +44,7 @@ func TestGuestReadsBig5Article(t *testing.T) {
 			}
 
 			finished := make(chan error, 1)
-			go func() { finished <- runSession(server, boards) }()
+			go func() { finished <- runSession(t.Context(), server, catalog, t.Logf) }()
 			in := bufio.NewReader(client)
 			readThrough := func(marker string) string {
 				t.Helper()
@@ -125,6 +133,14 @@ func TestGuestReadsBig5Article(t *testing.T) {
 			}
 		})
 	}
+	after, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(before, after) {
+		t.Fatal("Telnet 閱讀改寫了 SQLite 檔案")
+	}
+
 }
 
 func TestDecodeArticlePreservesTextAroundInvalidBytes(t *testing.T) {
@@ -146,11 +162,11 @@ func TestDecodeArticlePreservesTextAroundInvalidBytes(t *testing.T) {
 		})
 	}
 	var logs []string
-	got := prepareText("中🐱文", "測試文章", func(format string, values ...any) {
+	got := prepareBig5("中🐱文", "測試文章", func(format string, values ...any) {
 		logs = append(logs, fmt.Sprintf(format, values...))
 	})
-	if got.big5 != "中?文" || got.utf8 != "中🐱文" || !slices.Equal(logs, []string{"測試文章: UTF-8 位元組位置 3 無法以 Big5 顯示"}) {
-		t.Fatalf("內文 %+v，紀錄 %v", got, logs)
+	if got != "中?文" || !slices.Equal(logs, []string{"測試文章: UTF-8 位元組位置 3 無法以 Big5 顯示"}) {
+		t.Fatalf("內文 %q，紀錄 %v", got, logs)
 	}
 }
 

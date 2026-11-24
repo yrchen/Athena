@@ -2,6 +2,9 @@ package main
 
 import (
 	"bufio"
+	"context"
+	"database/sql"
+	"errors"
 	"fmt"
 	"io"
 	"strings"
@@ -18,7 +21,11 @@ const (
 
 type session struct {
 	terminal
-	boards       []board
+	reader       catalogReader
+	report       func(string, ...any)
+	boards       []catalogEntry
+	articles     []catalogEntry
+	articleTitle string
 	big5         bool
 	level        int
 	boardIndex   int
@@ -27,8 +34,12 @@ type session struct {
 	lines        []string
 }
 
-func runSession(conn io.ReadWriter, boards []board) error {
-	s := session{terminal: terminal{input: bufio.NewReader(conn), output: conn}, boards: boards}
+func runSession(ctx context.Context, conn io.ReadWriter, catalog *catalog, report func(string, ...any)) error {
+	s := session{
+		terminal: terminal{input: bufio.NewReader(conn), output: conn},
+		reader:   catalog.reader(guestAccess),
+		report:   report,
+	}
 	if err := s.send(iac, will, binaryTransmission, iac, will, echo, iac, will, suppressGoAhead, iac, do, suppressGoAhead); err != nil {
 		return err
 	}
@@ -57,6 +68,11 @@ func runSession(conn io.ReadWriter, boards []board) error {
 			break
 		}
 	}
+	boards, err := s.reader.boards(ctx)
+	if err != nil {
+		return err
+	}
+	s.boards = s.listTitles(boards, "看板")
 	for {
 		if err := s.write(s.screen()); err != nil {
 			return err
@@ -68,7 +84,9 @@ func runSession(conn io.ReadWriter, boards []board) error {
 		if pressed == keyQuit {
 			return s.write(clearScreen + "下次見！\n")
 		}
-		s.navigate(pressed)
+		if err := s.navigate(ctx, pressed); err != nil {
+			return err
+		}
 	}
 }
 
@@ -91,18 +109,13 @@ func (s *session) screen() string {
 	switch s.level {
 	case 0:
 		screen.WriteString("\x1b[1;36m雅典娜 BBS／公開看板" + resetStyle + "\n\n")
-		writeList(&screen, s.boardIndex, len(s.boards), func(i int) string {
-			return s.boards[i].title.forBig5(s.big5)
-		})
+		writeList(&screen, s.boardIndex, s.boards)
 	case 1:
 		current := s.boards[s.boardIndex]
-		screen.WriteString("\x1b[1;36m看板：" + clipTitle(current.title.forBig5(s.big5), columns-6) + resetStyle + "\n\n")
-		writeList(&screen, s.articleIndex, len(current.articles), func(i int) string {
-			return current.articles[i].title.forBig5(s.big5)
-		})
+		screen.WriteString("\x1b[1;36m看板：" + clipTitle(current.title, columns-6) + resetStyle + "\n\n")
+		writeList(&screen, s.articleIndex, s.articles)
 	case 2:
-		current := s.boards[s.boardIndex].articles[s.articleIndex]
-		screen.WriteString("\x1b[1;36m" + clipTitle(current.title.forBig5(s.big5), columns) + resetStyle + "\n\n")
+		screen.WriteString("\x1b[1;36m" + clipTitle(s.articleTitle, columns) + resetStyle + "\n\n")
 		start := s.page * contentRows
 		for _, line := range s.lines[start:min(len(s.lines), start+contentRows)] {
 			screen.WriteString(line + resetStyle + "\n")
@@ -112,7 +125,8 @@ func (s *session) screen() string {
 	return screen.String()
 }
 
-func writeList(screen *strings.Builder, selected, total int, title func(int) string) {
+func writeList(screen *strings.Builder, selected int, entries []catalogEntry) {
+	total := len(entries)
 	start := selected / contentRows * contentRows
 	if total == 0 {
 		screen.WriteString("目前沒有項目。\n")
@@ -122,7 +136,7 @@ func writeList(screen *strings.Builder, selected, total int, title func(int) str
 		if i == selected {
 			prefix = "\x1b[1;33m> "
 		}
-		screen.WriteString(prefix + clipTitle(title(i), columns-2) + resetStyle + "\n")
+		screen.WriteString(prefix + clipTitle(entries[i].title, columns-2) + resetStyle + "\n")
 	}
 	screen.WriteString("\n上下鍵選擇　Enter 開啟　左鍵返回　Q 離站")
 }
@@ -131,26 +145,62 @@ func (s *session) lastPage() int {
 	return (max(1, len(s.lines)) - 1) / contentRows
 }
 
-func (s *session) navigate(pressed key) {
+func (s *session) listTitles(entries []catalogEntry, kind string) []catalogEntry {
+	if s.big5 {
+		for i := range entries {
+			entry := &entries[i]
+			entry.title = prepareBig5(entry.title, fmt.Sprintf("%s %d 標題", kind, entry.id), s.report)
+		}
+	}
+	return entries
+}
+
+func (s *session) loadArticles(ctx context.Context) error {
+	articles, err := s.reader.articles(ctx, s.boards[s.boardIndex].id)
+	if err != nil {
+		return err
+	}
+	s.articles = s.listTitles(articles, "文章")
+	s.articleIndex = min(s.articleIndex, max(len(s.articles)-1, 0))
+	return nil
+}
+
+func (s *session) navigate(ctx context.Context, pressed key) error {
 	switch s.level {
 	case 0:
 		if pressed == keyOpen && len(s.boards) > 0 {
-			s.level = 1
 			s.articleIndex = 0
+			if err := s.loadArticles(ctx); err != nil {
+				return err
+			}
+			s.level = 1
 		} else {
 			s.boardIndex = move(s.boardIndex, len(s.boards), pressed)
 		}
 	case 1:
-		articles := s.boards[s.boardIndex].articles
 		switch {
 		case pressed == keyBack:
 			s.level = 0
-		case pressed == keyOpen && len(articles) > 0:
-			s.lines = articleLines(articles[s.articleIndex].body.forBig5(s.big5))
+		case pressed == keyOpen && len(s.articles) > 0:
+			entry := s.articles[s.articleIndex]
+			article, err := s.reader.article(ctx, entry.id)
+			if errors.Is(err, sql.ErrNoRows) {
+				return s.loadArticles(ctx)
+			}
+			if err != nil {
+				return err
+			}
+			s.articleTitle = article.title
+			body := article.body
+			if s.big5 {
+				s.articleTitle = prepareBig5(article.title, fmt.Sprintf("文章 %d 標題", entry.id), s.report)
+				body = prepareBig5(body, fmt.Sprintf("文章 %d 內文", entry.id), s.report)
+			}
+			s.lines = articleLines(body)
 			s.page = 0
 			s.level = 2
 		default:
-			s.articleIndex = move(s.articleIndex, len(articles), pressed)
+			s.articleIndex = move(s.articleIndex, len(s.articles), pressed)
 		}
 	case 2:
 		switch pressed {
@@ -162,6 +212,7 @@ func (s *session) navigate(pressed key) {
 			s.page = max(s.page-1, 0)
 		}
 	}
+	return nil
 }
 
 func move(index, total int, pressed key) int {

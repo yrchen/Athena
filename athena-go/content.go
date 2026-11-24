@@ -11,33 +11,24 @@ import (
 	"golang.org/x/text/encoding/traditionalchinese"
 )
 
-type displayText struct {
-	utf8 string
-	big5 string // Unicode text containing only characters the Big5 encoder can write.
+type demoArticle struct {
+	title  string
+	body   string
+	hidden bool
 }
 
-func (text displayText) forBig5(big5 bool) string {
-	if big5 {
-		return text.big5
-	}
-	return text.utf8
+type demoBoard struct {
+	title    string
+	public   bool
+	articles []demoArticle
 }
 
-type article struct {
-	title displayText
-	body  displayText
-}
-
-type board struct {
-	title    displayText
-	articles []article
-}
-
-func loadBoards(files fs.FS, report func(string, ...any)) ([]board, error) {
+func loadDemoBoards(files fs.FS, report func(string, ...any)) ([]demoBoard, error) {
 	type articleFile struct {
 		Title    string
 		File     string
 		Encoding string
+		Hidden   bool
 	}
 	var catalog []struct {
 		Title    string
@@ -52,12 +43,9 @@ func loadBoards(files fs.FS, report func(string, ...any)) ([]board, error) {
 		return nil, fmt.Errorf("看板清單: %w", err)
 	}
 
-	var boards []board
+	var boards []demoBoard
 	for _, entry := range catalog {
-		if !entry.Public {
-			continue
-		}
-		current := board{title: prepareText(entry.Title, entry.Title, report)}
+		current := demoBoard{title: entry.Title, public: entry.Public}
 		for _, item := range entry.Articles {
 			if !fs.ValidPath(item.File) || item.File == "." {
 				return nil, fmt.Errorf("文章檔名無效: %q", item.File)
@@ -73,20 +61,17 @@ func loadBoards(files fs.FS, report func(string, ...any)) ([]board, error) {
 			if err != nil {
 				return nil, fmt.Errorf("%s: %w", name, err)
 			}
-			current.articles = append(current.articles, article{
-				title: prepareText(item.Title, name+" 標題", report),
-				body:  prepareText(body, name+" 內文", report),
-			})
+			current.articles = append(current.articles, demoArticle{title: item.Title, body: body, hidden: item.Hidden})
 		}
 		boards = append(boards, current)
 	}
 	return boards, nil
 }
 
-func prepareText(text, name string, report func(string, ...any)) displayText {
+func prepareBig5(text, name string, report func(string, ...any)) string {
 	encoder := traditionalchinese.Big5.NewEncoder()
 	if _, err := encoder.String(text); err == nil {
-		return displayText{utf8: text, big5: text}
+		return text
 	}
 	var big5 strings.Builder
 	for offset, char := range text {
@@ -96,7 +81,7 @@ func prepareText(text, name string, report func(string, ...any)) displayText {
 		}
 		big5.WriteRune(char)
 	}
-	return displayText{utf8: text, big5: big5.String()}
+	return big5.String()
 }
 
 func decodeArticle(raw []byte, encoding string, report func(int)) (string, error) {

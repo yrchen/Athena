@@ -1,0 +1,190 @@
+package main
+
+import (
+	"context"
+	"database/sql"
+	"fmt"
+	"io/fs"
+	"net/url"
+	"os"
+	"path/filepath"
+
+	_ "github.com/mattn/go-sqlite3"
+)
+
+const createCatalogSchema = `
+CREATE TABLE boards (
+    id INTEGER PRIMARY KEY,
+    title TEXT NOT NULL,
+    public INTEGER NOT NULL CHECK (public IN (0, 1))
+);
+CREATE TABLE articles (
+    id INTEGER PRIMARY KEY,
+    board_id INTEGER NOT NULL REFERENCES boards(id),
+    title TEXT NOT NULL,
+    body TEXT NOT NULL,
+    hidden INTEGER NOT NULL DEFAULT 0 CHECK (hidden IN (0, 1))
+);
+CREATE INDEX articles_board ON articles(board_id, id);
+`
+
+type catalog struct {
+	db *sql.DB
+}
+
+func openCatalog(ctx context.Context, file string, demo fs.FS, report func(string, ...any)) (*catalog, error) {
+	dsn := ":memory:"
+	if file != "" {
+		path, err := filepath.Abs(file)
+		if err != nil {
+			return nil, err
+		}
+		database, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0o600)
+		if err != nil {
+			return nil, err
+		}
+		if err := database.Close(); err != nil {
+			return nil, err
+		}
+		dsn = (&url.URL{Scheme: "file", Path: filepath.ToSlash(path)}).String()
+	}
+	db, err := sql.Open("sqlite3", dsn+"?_foreign_keys=on&_busy_timeout=5000&_txlock=immediate")
+	if err != nil {
+		return nil, err
+	}
+	db.SetMaxOpenConns(1) // Keep :memory: on the same connection and serialize SQLite access.
+	if err := migrateCatalog(ctx, db, demo, report); err != nil {
+		db.Close()
+		return nil, fmt.Errorf("初始化看板資料庫: %w", err)
+	}
+	return &catalog{db: db}, nil
+}
+
+func (catalog *catalog) Close() error {
+	return catalog.db.Close()
+}
+
+func migrateCatalog(ctx context.Context, db *sql.DB, demo fs.FS, report func(string, ...any)) error {
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+
+	var version int
+	if err := tx.QueryRowContext(ctx, "PRAGMA user_version").Scan(&version); err != nil {
+		return err
+	}
+	switch version {
+	case 0:
+		if _, err := tx.ExecContext(ctx, createCatalogSchema); err != nil {
+			return err
+		}
+		if demo != nil {
+			if err := seedCatalog(ctx, tx, demo, report); err != nil {
+				return err
+			}
+		}
+		if _, err := tx.ExecContext(ctx, "PRAGMA user_version = 1"); err != nil {
+			return err
+		}
+	case 1:
+		// Already current.
+	default:
+		return fmt.Errorf("此程式不支援資料庫版本 %d", version)
+	}
+	return tx.Commit()
+}
+
+func seedCatalog(ctx context.Context, tx *sql.Tx, demo fs.FS, report func(string, ...any)) error {
+	boards, err := loadDemoBoards(demo, report)
+	if err != nil {
+		return err
+	}
+	for _, board := range boards {
+		result, err := tx.ExecContext(ctx, "INSERT INTO boards(title, public) VALUES (?, ?)", board.title, board.public)
+		if err != nil {
+			return err
+		}
+		id, err := result.LastInsertId()
+		if err != nil {
+			return err
+		}
+		for _, article := range board.articles {
+			if _, err := tx.ExecContext(ctx, "INSERT INTO articles(board_id, title, body, hidden) VALUES (?, ?, ?, ?)",
+				id, article.title, article.body, article.hidden); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+type readAccess bool
+
+const (
+	guestAccess  readAccess = false
+	memberAccess readAccess = true
+)
+
+type catalogReader struct {
+	db     *sql.DB
+	access readAccess
+}
+
+func (catalog *catalog) reader(access readAccess) catalogReader {
+	return catalogReader{db: catalog.db, access: access}
+}
+
+type catalogEntry struct {
+	id    int64
+	title string
+}
+
+type catalogArticle struct {
+	title string
+	body  string
+}
+
+const (
+	readableBoard   = "(boards.public = 1 OR ?)"
+	readableArticle = readableBoard + " AND articles.hidden = 0"
+)
+
+func (reader catalogReader) boards(ctx context.Context) ([]catalogEntry, error) {
+	return reader.list(ctx, "SELECT id, title FROM boards WHERE "+readableBoard+" ORDER BY id", reader.access)
+}
+
+func (reader catalogReader) articles(ctx context.Context, boardID int64) ([]catalogEntry, error) {
+	return reader.list(ctx, `
+SELECT articles.id, articles.title
+FROM articles JOIN boards ON boards.id = articles.board_id
+WHERE boards.id = ? AND `+readableArticle+`
+ORDER BY articles.id`, boardID, reader.access)
+}
+
+func (reader catalogReader) article(ctx context.Context, id int64) (catalogArticle, error) {
+	var article catalogArticle
+	err := reader.db.QueryRowContext(ctx, `
+SELECT articles.title, articles.body
+FROM articles JOIN boards ON boards.id = articles.board_id
+WHERE articles.id = ? AND `+readableArticle, id, reader.access).Scan(&article.title, &article.body)
+	return article, err
+}
+
+func (reader catalogReader) list(ctx context.Context, query string, args ...any) ([]catalogEntry, error) {
+	rows, err := reader.db.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var entries []catalogEntry
+	for rows.Next() {
+		var entry catalogEntry
+		if err := rows.Scan(&entry.id, &entry.title); err != nil {
+			return nil, err
+		}
+		entries = append(entries, entry)
+	}
+	return entries, rows.Err()
+}
