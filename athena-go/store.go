@@ -75,7 +75,7 @@ func migrateCatalog(ctx context.Context, db *sql.DB, demo fs.FS, report func(str
 	if err := tx.QueryRowContext(ctx, "PRAGMA user_version").Scan(&version); err != nil {
 		return err
 	}
-	migrations := []string{createCatalogSchema, accountSchema}
+	migrations := []string{createCatalogSchema, accountSchema, boardSchema}
 	if version < 0 || version > len(migrations) {
 		return fmt.Errorf("此程式不支援資料庫版本 %d", version)
 	}
@@ -127,12 +127,18 @@ const (
 )
 
 type catalogReader struct {
-	db     *sql.DB
-	access readAccess
+	db       *sql.DB
+	access   readAccess
+	viewerID int64
+	staff    bool
 }
 
 func (catalog *catalog) reader(access readAccess) catalogReader {
 	return catalogReader{db: catalog.db, access: access}
+}
+
+func (catalog *catalog) memberReader(p principal) catalogReader {
+	return catalogReader{db: catalog.db, access: memberAccess, viewerID: p.id, staff: p.staff}
 }
 
 type catalogEntry struct {
@@ -141,13 +147,21 @@ type catalogEntry struct {
 }
 
 type catalogArticle struct {
-	title string
-	body  string
+	title     string
+	body      string
+	author    string
+	createdAt sql.NullInt64
 }
 
 const (
-	readableBoard   = "(boards.public = 1 OR ?)"
-	readableArticle = readableBoard + " AND articles.hidden = 0"
+	readableBoard   = "(boards.public = 1 OR :member)"
+	readableArticle = readableBoard + ` AND (
+	(:staff OR EXISTS (SELECT 1 FROM board_moderators
+		WHERE board_id = articles.board_id AND account_id = :viewer))
+	OR (articles.hidden = 0 AND NOT EXISTS (
+		SELECT 1 FROM articles AS parent WHERE parent.id = articles.reply_to AND parent.hidden = 1
+	))
+)`
 )
 
 func (reader catalogReader) boards(ctx context.Context) ([]catalogEntry, error) {
@@ -159,15 +173,16 @@ func (reader catalogReader) articles(ctx context.Context, boardID int64) ([]cata
 SELECT articles.id, articles.title
 FROM articles JOIN boards ON boards.id = articles.board_id
 WHERE boards.id = ? AND `+readableArticle+`
-ORDER BY articles.id`, boardID, reader.access)
+ORDER BY articles.id`, boardID, sql.Named("member", reader.access), sql.Named("staff", reader.staff), sql.Named("viewer", reader.viewerID))
 }
 
 func (reader catalogReader) article(ctx context.Context, id int64) (catalogArticle, error) {
 	var article catalogArticle
 	err := reader.db.QueryRowContext(ctx, `
-SELECT articles.title, articles.body
+SELECT articles.title, articles.body, articles.author_name, articles.created_at
 FROM articles JOIN boards ON boards.id = articles.board_id
-WHERE articles.id = ? AND `+readableArticle, id, reader.access).Scan(&article.title, &article.body)
+WHERE articles.id = ? AND `+readableArticle, id, sql.Named("member", reader.access), sql.Named("staff", reader.staff), sql.Named("viewer", reader.viewerID)).
+		Scan(&article.title, &article.body, &article.author, &article.createdAt)
 	return article, err
 }
 

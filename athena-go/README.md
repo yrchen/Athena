@@ -41,6 +41,12 @@ ssh -p 2222 operator@127.0.0.1
 
 站務用 `invite` 發邀請碼（24 小時有效），讀者從 `ssh -p 2222 register@127.0.0.1` 註冊。設定新密碼時，站務輸入 `reset-code 帳號`，會員從 `ssh -p 2222 reset@127.0.0.1` 使用一次性重設碼（30 分鐘有效）。重設後舊工作階段失去權限。SSH 內輸入 `help` 查看指令。
 
+## 發文與板務
+
+`boards` 列出看板，`list 看板編號` 列出文章，`read 文章編號` 讀取內容。會員用 `post 看板編號` 發文、用 `reply 主文編號` 回覆，內文以單獨一行句點送出。
+
+站務用 `mkboard public` 或 `mkboard members` 建板，用 `moderator 看板編號 帳號` 指派板主。板主可用 `hide 文章編號` 和 `restore 文章編號` 更新自己管理看板的文章，並用 `audit 文章編號` 查看板務紀錄。
+
 ## 驗證
 
 ```sh

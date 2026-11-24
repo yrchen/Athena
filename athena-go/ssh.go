@@ -210,7 +210,7 @@ func runConsole(ctx context.Context, conn io.ReadWriter, c *catalog, p principal
 
 func commandError(err error) string {
 	switch {
-	case errors.Is(err, errDenied), errors.Is(err, errUnavailable), errors.Is(err, errInputLarge):
+	case errors.Is(err, errDenied), errors.Is(err, errUnavailable), errors.Is(err, errInputLarge), errors.Is(err, errInvalidText):
 		return err.Error()
 	default:
 		return "操作失敗"
@@ -226,10 +226,10 @@ func positiveID(value string) (int64, error) {
 }
 
 func consoleCommand(ctx context.Context, c *catalog, p principal, term *console, args []string) error {
-	reader := c.reader(memberAccess)
+	reader := c.memberReader(p)
 	switch {
 	case len(args) == 1 && args[0] == "help":
-		return term.print("boards 看板｜list 看板編號｜read 文章編號｜quit 離站\ninvite 邀請｜reset-code 帳號\n")
+		return term.print("boards 看板｜list 看板編號｜read 文章編號｜quit 離站\ninvite 邀請｜reset-code 帳號\npost 看板編號｜reply 文章編號｜hide／restore／audit 文章編號\nmkboard public／members｜moderator 看板編號 帳號\n")
 	case len(args) == 1 && args[0] == "boards":
 		items, err := reader.boards(ctx)
 		return printEntries(term, items, err)
@@ -249,7 +249,11 @@ func consoleCommand(ctx context.Context, c *catalog, p principal, term *console,
 		if err != nil {
 			return errUnavailable
 		}
-		return term.print(consoleText(article.title) + "\n" + consoleText(article.body) + "\n")
+		title := consoleText(article.title)
+		if article.author != "" {
+			title += "／" + consoleText(article.author)
+		}
+		return term.print(title + "\n" + consoleText(article.body) + "\n")
 	case len(args) == 1 && args[0] == "invite":
 		code, err := c.issueCode(ctx, p, "", time.Now())
 		if err != nil {
@@ -263,7 +267,7 @@ func consoleCommand(ctx context.Context, c *catalog, p principal, term *console,
 		}
 		return term.print("重設碼 " + code + "\n")
 	default:
-		return term.print("請輸入 help 查看用法。\n")
+		return consoleBoardCommand(ctx, c, p, term, args)
 	}
 }
 

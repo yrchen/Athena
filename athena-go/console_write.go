@@ -1,0 +1,143 @@
+package main
+
+import (
+	"context"
+	"fmt"
+	"strings"
+	"time"
+)
+
+func (term *console) ask(prompt string) (string, error) {
+	if err := term.print(prompt); err != nil {
+		return "", err
+	}
+	return term.line(512)
+}
+
+func (term *console) compose() (string, error) {
+	if err := term.print("輸入內文。單獨一行 . 送出，.. 可輸入一個句點。\n"); err != nil {
+		return "", err
+	}
+	var body strings.Builder
+	overflow := false
+	lines := 0
+	for {
+		line, err := term.line(maxBodyBytes)
+		if err == errInputLarge {
+			overflow = true
+			continue
+		}
+		if err != nil {
+			return "", err
+		}
+		if line == "." {
+			if overflow {
+				return "", errInputLarge
+			}
+			return body.String(), nil
+		}
+		if overflow {
+			continue
+		}
+		if lines > 0 {
+			body.WriteByte('\n')
+		}
+		lines++
+		if line == ".." {
+			line = "."
+		}
+		body.WriteString(line)
+		if body.Len() > maxBodyBytes {
+			overflow = true
+		}
+	}
+}
+
+func consoleBoardCommand(ctx context.Context, c *catalog, p principal, term *console, args []string) error {
+	switch {
+	case len(args) == 2 && args[0] == "mkboard":
+		if !p.staff {
+			return errDenied
+		}
+		if args[1] != "public" && args[1] != "members" {
+			return term.print("用法：mkboard public 或 mkboard members\n")
+		}
+		title, err := term.ask("看板名稱: ")
+		if err != nil {
+			return err
+		}
+		id, err := c.createBoard(ctx, p, title, args[1] == "public")
+		if err != nil {
+			return err
+		}
+		return term.print(fmt.Sprintf("已建立看板 %d\n", id))
+	case len(args) == 3 && args[0] == "moderator":
+		id, err := positiveID(args[1])
+		if err != nil {
+			return err
+		}
+		if err := c.assignModerator(ctx, p, id, args[2]); err != nil {
+			return err
+		}
+		return term.print("已指派板主。\n")
+	case len(args) == 2 && (args[0] == "post" || args[0] == "reply"):
+		id, err := positiveID(args[1])
+		if err != nil {
+			return err
+		}
+		var boardID, replyTo int64
+		var title string
+		if args[0] == "post" {
+			boardID = id
+			title, err = term.ask("主旨: ")
+			if err != nil {
+				return err
+			}
+		} else {
+			replyTo = id
+		}
+		body, err := term.compose()
+		if err != nil {
+			return err
+		}
+		article, err := c.post(ctx, p, boardID, replyTo, title, body)
+		if err != nil {
+			return err
+		}
+		return term.print(fmt.Sprintf("已發表 %d\n", article))
+	case len(args) == 2 && (args[0] == "hide" || args[0] == "restore"):
+		id, err := positiveID(args[1])
+		if err != nil {
+			return err
+		}
+		reason, err := term.ask("原因: ")
+		if err != nil {
+			return err
+		}
+		if err := c.moderate(ctx, p, id, args[0] == "hide", reason); err != nil {
+			return err
+		}
+		return term.print("板務狀態已更新。\n")
+	case len(args) == 2 && args[0] == "audit":
+		id, err := positiveID(args[1])
+		if err != nil {
+			return err
+		}
+		events, err := c.moderationLog(ctx, p, id)
+		if err != nil {
+			return err
+		}
+		for _, event := range events {
+			action := "恢復"
+			if event.hidden {
+				action = "隱藏"
+			}
+			if err := term.print(fmt.Sprintf("%s %s %s %s\n", time.Unix(event.at, 0).UTC().Format(time.RFC3339), event.actor, action, consoleText(event.reason))); err != nil {
+				return err
+			}
+		}
+		return nil
+	default:
+		return term.print("請輸入 help 查看用法。\n")
+	}
+}
