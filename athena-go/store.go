@@ -79,7 +79,7 @@ func migrateCatalog(ctx context.Context, db *sql.DB, demo fs.FS, report func(str
 	if err := tx.QueryRowContext(ctx, "PRAGMA user_version").Scan(&version); err != nil {
 		return err
 	}
-	migrations := []string{createCatalogSchema, accountSchema, boardSchema, legacySchema}
+	migrations := []string{createCatalogSchema, accountSchema, boardSchema, legacySchema, mailSchema}
 	if version < 0 || version > len(migrations) {
 		return fmt.Errorf("此程式不支援資料庫版本 %d", version)
 	}
@@ -170,7 +170,7 @@ const (
 )
 
 func (reader catalogReader) boards(ctx context.Context) ([]catalogEntry, error) {
-	return reader.list(ctx, "SELECT id, title FROM boards WHERE "+readableBoard+" ORDER BY id", reader.access)
+	return queryEntries(ctx, reader.db, "SELECT id, title FROM boards WHERE "+readableBoard+" ORDER BY id", reader.access)
 }
 
 func (reader catalogReader) board(ctx context.Context, id int64) (catalogEntry, error) {
@@ -181,7 +181,7 @@ func (reader catalogReader) board(ctx context.Context, id int64) (catalogEntry, 
 }
 
 func (reader catalogReader) articles(ctx context.Context, boardID int64) ([]catalogEntry, error) {
-	return reader.list(ctx, `
+	return queryEntries(ctx, reader.db, `
 SELECT articles.id, articles.title
 FROM articles JOIN boards ON boards.id = articles.board_id
 LEFT JOIN legacy_articles ON legacy_articles.article_id = articles.id
@@ -199,8 +199,8 @@ WHERE articles.id = ? AND `+readableArticle, id, sql.Named("member", reader.acce
 	return article, err
 }
 
-func (reader catalogReader) list(ctx context.Context, query string, args ...any) ([]catalogEntry, error) {
-	rows, err := reader.db.QueryContext(ctx, query, args...)
+func queryEntries(ctx context.Context, db *sql.DB, query string, args ...any) ([]catalogEntry, error) {
+	rows, err := db.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, err
 	}

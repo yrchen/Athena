@@ -220,7 +220,7 @@ func consoleCommand(ctx context.Context, c *catalog, p principal, term *console,
 	reader := c.memberReader(p)
 	switch {
 	case len(args) == 1 && args[0] == "help":
-		return term.print("boards 看板｜list 看板編號｜read 文章編號｜quit 離站\ninvite 邀請｜reset-code 帳號\npost 看板編號｜reply 文章編號｜hide／restore／audit 文章編號\nmkboard public／members｜moderator 看板編號 帳號\n")
+		return term.print("boards 看板｜list 看板編號｜read 文章編號｜quit 離站\ninvite 邀請｜reset-code 帳號\npost 看板編號｜reply 文章編號｜hide／restore／audit 文章編號\nmkboard public／members｜moderator 看板編號 帳號\ninbox 收件匣｜mail 信件編號｜send 帳號\n")
 	case len(args) == 1 && args[0] == "boards":
 		items, err := reader.boards(ctx)
 		return printEntries(term, items, err)
@@ -257,6 +257,8 @@ func consoleCommand(ctx context.Context, c *catalog, p principal, term *console,
 			return err
 		}
 		return term.print("重設碼 " + code + "\n")
+	case args[0] == "inbox" || args[0] == "mail" || args[0] == "send":
+		return consoleMailCommand(ctx, c, p, term, args)
 	default:
 		return consoleBoardCommand(ctx, c, p, term, args)
 	}
