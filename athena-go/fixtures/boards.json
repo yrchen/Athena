@@ -1,0 +1,12 @@
+[
+  {
+    "title": "站務公告",
+    "public": true,
+    "articles": [
+      {"title": "雅典娜的第一篇公告", "file": "announcement.big5", "encoding": "Big5"},
+      {"title": "終端編碼測試", "file": "terminal.txt", "encoding": "UTF-8"}
+    ]
+  },
+  {"title": "空看板", "public": true, "articles": []},
+  {"title": "站務專用看板", "public": false, "articles": []}
+]
