@@ -46,7 +46,7 @@ func openCatalog(ctx context.Context, file string, demo fs.FS, report func(strin
 		if err := database.Close(); err != nil {
 			return nil, err
 		}
-		dsn = (&url.URL{Scheme: "file", Path: filepath.ToSlash(path)}).String()
+		dsn = sqliteFileURI(path)
 	}
 	db, err := sql.Open("sqlite3", dsn+"?_foreign_keys=on&_busy_timeout=5000&_txlock=immediate")
 	if err != nil {
@@ -58,6 +58,10 @@ func openCatalog(ctx context.Context, file string, demo fs.FS, report func(strin
 		return nil, fmt.Errorf("初始化看板資料庫: %w", err)
 	}
 	return &catalog{db: db}, nil
+}
+
+func sqliteFileURI(path string) string {
+	return (&url.URL{Scheme: "file", Path: filepath.ToSlash(path)}).String()
 }
 
 func (catalog *catalog) Close() error {

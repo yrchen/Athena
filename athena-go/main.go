@@ -38,11 +38,19 @@ func run() error {
 	if (*sshAddr == "") != (*keyFile == "") {
 		return errors.New("-ssh-listen 與 -ssh-key 須一起指定")
 	}
+	ctx := context.Background()
+	switch {
+	case flag.NArg() == 2 && flag.Arg(0) == "backup":
+		return backupDatabase(ctx, *database, flag.Arg(1))
+	case flag.NArg() == 1 && flag.Arg(0) == "check":
+		return checkDatabase(ctx, *database)
+	case flag.NArg() != 0 && (flag.NArg() != 2 || flag.Arg(0) != "bootstrap"):
+		return errors.New("管理指令：bootstrap 帳號、backup 目的檔案或 check")
+	}
 	var seed fs.FS
 	if *demo || *database == "" {
 		seed = fixtures
 	}
-	ctx := context.Background()
 	c, err := openCatalog(ctx, *database, seed, log.Printf)
 	if err != nil {
 		return err
@@ -50,9 +58,6 @@ func run() error {
 	defer c.Close()
 
 	if flag.NArg() != 0 {
-		if flag.NArg() != 2 || flag.Arg(0) != "bootstrap" {
-			return errors.New("用法：athena-go -db 檔案 bootstrap 帳號")
-		}
 		if !term.IsTerminal(int(os.Stdin.Fd())) {
 			return errors.New("請在終端機輸入站務密碼")
 		}
