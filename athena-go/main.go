@@ -3,48 +3,124 @@ package main
 import (
 	"context"
 	"embed"
+	"errors"
 	"flag"
+	"fmt"
 	"io/fs"
 	"log"
 	"net"
+	"os"
 	"time"
+
+	"golang.org/x/crypto/ssh"
+	"golang.org/x/term"
 )
 
 //go:embed fixtures
 var fixtures embed.FS
 
 func main() {
+	if err := run(); err != nil {
+		log.Fatal(err)
+	}
+}
+
+func run() error {
 	addr := flag.String("listen", "127.0.0.1:2323", "Telnet 監聽位址")
 	database := flag.String("db", "", "SQLite 檔案路徑，省略時使用記憶體示範站")
 	demo := flag.Bool("demo", false, "以合成資料初始化新資料庫")
+	sshAddr := flag.String("ssh-listen", "", "UTF-8 SSH 監聽位址")
+	keyFile := flag.String("ssh-key", "", "SSH 主機私鑰檔案")
 	flag.Parse()
-
+	if (*sshAddr != "" || flag.NArg() != 0) && *database == "" {
+		return errors.New("SSH 與管理指令須指定 -db")
+	}
+	if (*sshAddr == "") != (*keyFile == "") {
+		return errors.New("-ssh-listen 與 -ssh-key 須一起指定")
+	}
 	var seed fs.FS
 	if *demo || *database == "" {
 		seed = fixtures
 	}
 	ctx := context.Background()
-	catalog, err := openCatalog(ctx, *database, seed, log.Printf)
+	c, err := openCatalog(ctx, *database, seed, log.Printf)
 	if err != nil {
-		log.Fatal(err)
+		return err
 	}
-	defer catalog.Close()
-	listener, err := net.Listen("tcp", *addr)
-	if err != nil {
-		log.Fatal(err)
-	}
-	defer listener.Close()
-	log.Printf("Athena Telnet %s", listener.Addr())
+	defer c.Close()
 
+	if flag.NArg() != 0 {
+		if flag.NArg() != 2 || flag.Arg(0) != "bootstrap" {
+			return errors.New("用法：athena-go -db 檔案 bootstrap 帳號")
+		}
+		if !term.IsTerminal(int(os.Stdin.Fd())) {
+			return errors.New("請在終端機輸入站務密碼")
+		}
+		fmt.Fprint(os.Stderr, "站務密碼: ")
+		password, err := term.ReadPassword(int(os.Stdin.Fd()))
+		fmt.Fprintln(os.Stderr)
+		if err != nil {
+			return err
+		}
+		if _, err := c.bootstrap(ctx, flag.Arg(1), string(password)); err != nil {
+			return err
+		}
+		return nil
+	}
+
+	telnet, err := net.Listen("tcp", *addr)
+	if err != nil {
+		return err
+	}
+	defer telnet.Close()
+
+	if *sshAddr != "" {
+		key, err := os.ReadFile(*keyFile)
+		if err != nil {
+			return err
+		}
+		signer, err := ssh.ParsePrivateKey(key)
+		if err != nil {
+			return err
+		}
+		listener, err := net.Listen("tcp", *sshAddr)
+		if err != nil {
+			return err
+		}
+		defer listener.Close()
+		config := sshConfig(ctx, c, signer)
+		go serveConnections("SSH", listener, 32, func(conn net.Conn) {
+			serveSSH(ctx, conn, config, c)
+		})
+	}
+
+	serveConnections("Telnet", telnet, 128, func(conn net.Conn) {
+		conn.SetDeadline(time.Now().Add(30 * time.Minute))
+		runSession(ctx, conn, c, log.Printf)
+	})
+	return nil
+}
+
+func serveConnections(name string, listener net.Listener, capacity int, handle func(net.Conn)) {
+	log.Printf("Athena %s %s", name, listener.Addr())
+	slots := make(chan struct{}, capacity)
 	for {
 		conn, err := listener.Accept()
 		if err != nil {
-			log.Fatal(err)
+			if !errors.Is(err, net.ErrClosed) {
+				log.Printf("%s: %v", name, err)
+			}
+			return
 		}
-		go func() {
-			defer conn.Close()
-			conn.SetDeadline(time.Now().Add(30 * time.Minute))
-			runSession(ctx, conn, catalog, log.Printf)
-		}()
+		select {
+		case slots <- struct{}{}:
+			go func() {
+				defer func() { <-slots }()
+				defer conn.Close()
+				handle(conn)
+			}()
+		default:
+			conn.Close()
+		}
 	}
 }

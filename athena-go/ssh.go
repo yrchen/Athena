@@ -1,0 +1,280 @@
+package main
+
+import (
+	"bufio"
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"net"
+	"strconv"
+	"strings"
+	"time"
+	"unicode"
+
+	"golang.org/x/crypto/ssh"
+)
+
+func sshConfig(ctx context.Context, c *catalog, key ssh.Signer) *ssh.ServerConfig {
+	permissions := func(p principal, err error) (*ssh.Permissions, error) {
+		if err != nil {
+			return nil, errCredentials
+		}
+		return &ssh.Permissions{Extensions: map[string]string{
+			"id": strconv.FormatInt(p.id, 10), "generation": strconv.FormatInt(p.generation, 10),
+			"name": p.name, "staff": strconv.FormatBool(p.staff),
+		}}, nil
+	}
+	config := &ssh.ServerConfig{
+		MaxAuthTries: 3,
+		PasswordCallback: func(meta ssh.ConnMetadata, password []byte) (*ssh.Permissions, error) {
+			return permissions(c.authenticate(ctx, meta.User(), string(password)))
+		},
+		KeyboardInteractiveCallback: func(meta ssh.ConnMetadata, challenge ssh.KeyboardInteractiveChallenge) (*ssh.Permissions, error) {
+			if meta.User() != "register" && meta.User() != "reset" {
+				return nil, errCredentials
+			}
+			answers, err := challenge("", "Athena 帳號", []string{"帳號: ", "邀請碼或重設碼: ", "新密碼: "}, []bool{true, false, false})
+			if err != nil || len(answers) != 3 {
+				return nil, errCredentials
+			}
+			return permissions(c.redeem(ctx, meta.User() == "reset", answers[0], answers[2], answers[1], time.Now()))
+		},
+	}
+	config.AddHostKey(key)
+	return config
+}
+
+func serveSSH(ctx context.Context, conn net.Conn, config *ssh.ServerConfig, c *catalog) {
+	defer conn.Close()
+	conn.SetDeadline(time.Now().Add(30 * time.Second))
+	session, channels, requests, err := ssh.NewServerConn(conn, config)
+	if err != nil {
+		return
+	}
+	defer session.Close()
+	conn.SetDeadline(time.Now().Add(30 * time.Minute))
+	go ssh.DiscardRequests(requests)
+	identity := session.Permissions.Extensions
+	id, _ := strconv.ParseInt(identity["id"], 10, 64)
+	generation, _ := strconv.ParseInt(identity["generation"], 10, 64)
+	staff, _ := strconv.ParseBool(identity["staff"])
+	p := principal{id: id, generation: generation, name: identity["name"], staff: staff}
+	active := false
+	for channel := range channels {
+		if channel.ChannelType() != "session" || active {
+			channel.Reject(ssh.Prohibited, "Athena allows one console only")
+			continue
+		}
+		stream, requests, err := channel.Accept()
+		if err != nil {
+			return
+		}
+		active = true
+		go func() {
+			defer session.Close()
+			defer stream.Close()
+			for req := range requests {
+				switch req.Type {
+				case "pty-req", "window-change":
+					req.Reply(true, nil)
+				case "shell":
+					if err := req.Reply(true, nil); err != nil {
+						return
+					}
+					go ssh.DiscardRequests(requests)
+					runConsole(ctx, stream, c, p)
+					stream.SendRequest("exit-status", false, ssh.Marshal(struct{ Status uint32 }{0}))
+					return
+				default:
+					req.Reply(false, nil)
+				}
+			}
+		}()
+	}
+}
+
+var errInputLarge = errors.New("輸入過長")
+
+type console struct {
+	input   *bufio.Reader
+	out     io.Writer
+	afterCR bool
+}
+
+func (term *console) print(text string) error {
+	_, err := io.WriteString(term.out, strings.ReplaceAll(text, "\n", "\r\n"))
+	return err
+}
+
+func (term *console) line(limit int) (string, error) {
+	var line []rune
+	length := 0
+	overflow := false
+	for {
+		char, size, err := term.input.ReadRune()
+		if err != nil {
+			return "", err
+		}
+		if term.afterCR {
+			term.afterCR = false
+			if char == '\n' || char == 0 {
+				continue
+			}
+		}
+		switch {
+		case char == '\r' || char == '\n':
+			term.afterCR = char == '\r'
+			if err := term.print("\n"); err != nil {
+				return "", err
+			}
+			if overflow {
+				return "", errInputLarge
+			}
+			return string(line), nil
+		case char == 127 || char == 8:
+			if len(line) > 0 && !overflow {
+				last := line[len(line)-1]
+				length -= len(string(last))
+				line = line[:len(line)-1]
+				if err := term.print(strings.Repeat("\b \b", runeColumns(last))); err != nil {
+					return "", err
+				}
+			}
+		case unicode.IsPrint(char) && !overflow:
+			length += size
+			if length > limit {
+				overflow = true
+				continue
+			}
+			line = append(line, char)
+			if err := term.print(string(char)); err != nil {
+				return "", err
+			}
+		}
+	}
+}
+
+func consoleText(text string) string {
+	return strings.Map(func(char rune) rune {
+		if char == '\n' || unicode.IsPrint(char) {
+			return char
+		}
+		return -1
+	}, text)
+}
+
+func runConsole(ctx context.Context, conn io.ReadWriter, c *catalog, p principal) {
+	term := &console{input: bufio.NewReader(conn), out: conn}
+	if term.print("Athena BBS／UTF-8 SSH，輸入 help 查看指令。\n") != nil {
+		return
+	}
+	for {
+		if c.checkSession(ctx, c.db, p) != nil {
+			term.print("登入已失效。\n")
+			return
+		}
+		if term.print("> ") != nil {
+			return
+		}
+		line, err := term.line(1024)
+		if errors.Is(err, errInputLarge) {
+			term.print(err.Error() + "\n")
+			continue
+		}
+		if err != nil {
+			return
+		}
+		args := strings.Fields(line)
+		if len(args) == 0 {
+			continue
+		}
+		if args[0] == "quit" {
+			return
+		}
+		if c.checkSession(ctx, c.db, p) != nil {
+			term.print("登入已失效。\n")
+			return
+		}
+		if err := consoleCommand(ctx, c, p, term, args); err != nil {
+			if errors.Is(err, errSessionExpired) {
+				term.print("登入已失效。\n")
+				return
+			}
+			if term.print(commandError(err)+"\n") != nil {
+				return
+			}
+		}
+	}
+}
+
+func commandError(err error) string {
+	switch {
+	case errors.Is(err, errDenied), errors.Is(err, errUnavailable), errors.Is(err, errInputLarge):
+		return err.Error()
+	default:
+		return "操作失敗"
+	}
+}
+
+func positiveID(value string) (int64, error) {
+	id, err := strconv.ParseInt(value, 10, 64)
+	if err != nil || id < 1 {
+		return 0, errUnavailable
+	}
+	return id, nil
+}
+
+func consoleCommand(ctx context.Context, c *catalog, p principal, term *console, args []string) error {
+	reader := c.reader(memberAccess)
+	switch {
+	case len(args) == 1 && args[0] == "help":
+		return term.print("boards 看板｜list 看板編號｜read 文章編號｜quit 離站\ninvite 邀請｜reset-code 帳號\n")
+	case len(args) == 1 && args[0] == "boards":
+		items, err := reader.boards(ctx)
+		return printEntries(term, items, err)
+	case len(args) == 2 && args[0] == "list":
+		id, err := positiveID(args[1])
+		if err != nil {
+			return err
+		}
+		items, err := reader.articles(ctx, id)
+		return printEntries(term, items, err)
+	case len(args) == 2 && args[0] == "read":
+		id, err := positiveID(args[1])
+		if err != nil {
+			return err
+		}
+		article, err := reader.article(ctx, id)
+		if err != nil {
+			return errUnavailable
+		}
+		return term.print(consoleText(article.title) + "\n" + consoleText(article.body) + "\n")
+	case len(args) == 1 && args[0] == "invite":
+		code, err := c.issueCode(ctx, p, "", time.Now())
+		if err != nil {
+			return err
+		}
+		return term.print("邀請碼 " + code + "\n")
+	case len(args) == 2 && args[0] == "reset-code":
+		code, err := c.issueCode(ctx, p, args[1], time.Now())
+		if err != nil {
+			return err
+		}
+		return term.print("重設碼 " + code + "\n")
+	default:
+		return term.print("請輸入 help 查看用法。\n")
+	}
+}
+
+func printEntries(term *console, entries []catalogEntry, err error) error {
+	if err != nil {
+		return err
+	}
+	for _, entry := range entries {
+		if err := term.print(fmt.Sprintf("%d %s\n", entry.id, consoleText(entry.title))); err != nil {
+			return err
+		}
+	}
+	return nil
+}

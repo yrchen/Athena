@@ -75,23 +75,22 @@ func migrateCatalog(ctx context.Context, db *sql.DB, demo fs.FS, report func(str
 	if err := tx.QueryRowContext(ctx, "PRAGMA user_version").Scan(&version); err != nil {
 		return err
 	}
-	switch version {
-	case 0:
-		if _, err := tx.ExecContext(ctx, createCatalogSchema); err != nil {
-			return err
-		}
-		if demo != nil {
-			if err := seedCatalog(ctx, tx, demo, report); err != nil {
-				return err
-			}
-		}
-		if _, err := tx.ExecContext(ctx, "PRAGMA user_version = 1"); err != nil {
-			return err
-		}
-	case 1:
-		// Already current.
-	default:
+	migrations := []string{createCatalogSchema, accountSchema}
+	if version < 0 || version > len(migrations) {
 		return fmt.Errorf("此程式不支援資料庫版本 %d", version)
+	}
+	for next := version; next < len(migrations); next++ {
+		if _, err := tx.ExecContext(ctx, migrations[next]); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, fmt.Sprintf("PRAGMA user_version = %d", next+1)); err != nil {
+			return err
+		}
+	}
+	if version == 0 && demo != nil {
+		if err := seedCatalog(ctx, tx, demo, report); err != nil {
+			return err
+		}
 	}
 	return tx.Commit()
 }

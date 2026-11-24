@@ -4,7 +4,7 @@
 
 ## 執行
 
-在此目錄使用 Go 1.25 或更新版本。SQLite 驅動程式需要啟用 CGO 並具備 C 編譯器。以下指令使用記憶體資料庫啟動示範站。
+在此目錄使用 Go 1.26 或更新版本。SQLite 驅動程式需要啟用 CGO 並具備 C 編譯器。以下指令使用記憶體資料庫啟動示範站。
 
 ```sh
 go run .
@@ -27,6 +27,19 @@ go run . -db ./athena.sqlite
 ```
 
 首次啟動會建立空資料庫並套用當前 schema。若要在新檔案放入內嵌的合成資料，加上 `-demo`。重啟時會重用現有資料庫，示範資料只在初始化時寫入一次。Telnet 工作階段只讀取公開看板與可見文章。
+
+## SSH 會員與站務
+
+先以主機管理員建立首位站務。密碼由終端隱藏輸入。SSH 使用 UTF-8 與你提供的主機金鑰。
+
+```sh
+ssh-keygen -t ed25519 -N '' -f ./athena_host_key
+go run . -db ./athena.sqlite bootstrap operator
+go run . -db ./athena.sqlite -ssh-listen 127.0.0.1:2222 -ssh-key ./athena_host_key
+ssh -p 2222 operator@127.0.0.1
+```
+
+站務用 `invite` 發邀請碼（24 小時有效），讀者從 `ssh -p 2222 register@127.0.0.1` 註冊。設定新密碼時，站務輸入 `reset-code 帳號`，會員從 `ssh -p 2222 reset@127.0.0.1` 使用一次性重設碼（30 分鐘有效）。重設後舊工作階段失去權限。SSH 內輸入 `help` 查看指令。
 
 ## 驗證
 
