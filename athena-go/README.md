@@ -9,7 +9,7 @@ Athena BBS 的 Go 版提供唯讀 Telnet、UTF-8 SSH 會員操作和公開 Web �
 在此目錄使用 Go 1.26 或更新版本。SQLite 驅動程式需要啟用 CGO 並具備 C 編譯器。以下指令使用記憶體資料庫啟動示範站。
 
 ```sh
-go run .
+go run ./cmd/athena
 ```
 
 用支援 ANSI 的 Telnet 用戶端連到 `127.0.0.1:2323`，終端尺寸設為 80×24。先選 Big5 或 UTF-8，並將終端設為相同編碼。預設為 Big5。輸入 `guest` 進入公開看板。
@@ -58,7 +58,7 @@ docker compose down
 ## SQLite 資料庫
 
 ```sh
-go run . -db ./athena.sqlite
+go run ./cmd/athena -db ./athena.sqlite
 ```
 
 首次啟動會建立空資料庫並套用當前 schema。若要在新檔案放入內嵌的合成資料，加上 `-demo`。重啟時會重用現有資料庫，示範資料只在初始化時寫入一次。Telnet 工作階段只讀取公開看板與可見文章。
@@ -69,8 +69,8 @@ go run . -db ./athena.sqlite
 
 ```sh
 ssh-keygen -t ed25519 -N '' -f ./athena_host_key
-go run . -db ./athena.sqlite bootstrap operator
-go run . -db ./athena.sqlite -ssh-listen 127.0.0.1:2222 -ssh-key ./athena_host_key
+go run ./cmd/athena -db ./athena.sqlite bootstrap operator
+go run ./cmd/athena -db ./athena.sqlite -ssh-listen 127.0.0.1:2222 -ssh-key ./athena_host_key
 ssh -p 2222 operator@127.0.0.1
 ```
 
@@ -95,10 +95,25 @@ ssh -p 2222 operator@127.0.0.1
 ## 驗證
 
 ```sh
+go build -o /tmp/athena ./cmd/athena
 go test -race ./...
 go vet ./...
+test -z "$(gofmt -l cmd internal)"
 ```
 
-`fixtures/boards.json` 宣告文章的來源編碼。公告以 Big5 儲存並含 ANSI 色彩，編碼測試文章以 UTF-8 儲存並含 Big5 無法表示的字元。測試會檢查兩種輸出模式、訪客瀏覽、文章翻頁、全形字換行、轉碼例外、SQLite 重啟持久性與讀取權限。
+`internal/app/fixtures/boards.json` 宣告文章的來源編碼。公告以 Big5 儲存並含 ANSI 色彩，編碼測試文章以 UTF-8 儲存並含 Big5 無法表示的字元。測試會檢查兩種輸出模式、訪客瀏覽、文章翻頁、全形字換行、轉碼例外、SQLite 重啟持久性與讀取權限。
+
+### 容器端到端驗收
+
+在具 Docker Compose、Python 3（POSIX PTY）及 OpenSSH client 的環境執行：
+
+```sh
+python3 -m unittest discover -s tests -p 'test_smoke_terminal.py'
+python3 tests/docker_smoke.py
+```
+
+若已有基準版的本機映像，另可使用 `python3 tests/docker_smoke.py --baseline-image <image>`，先由基準映像建立資料，再切換至新映像使用相同資料卷。
+
+此測試使用獨立映像名稱、Compose 專案及臨時資料卷；以合成帳號與文章驗收空站、Big5/UTF-8 Telnet、Web、SSH 註冊與發文、站內信、備份及容器重建後的 SQLite 資料與主機金鑰。測試只清理自己的容器與資料卷，不會停止或重用展示服務。
 
 [第一版的範圍與決策](../docs/adr/0001-go-telnet-first-milestone.md)

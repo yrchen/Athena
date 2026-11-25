@@ -1,0 +1,71 @@
+package app
+
+import (
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+	"athena-go/internal/board"
+	"athena-go/internal/transport/web"
+)
+
+func TestWebUsesPublicReadRules(t *testing.T) {
+	ctx := t.Context()
+	c, err := openStation(ctx, "", nil, t.Logf)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	op, err := c.Bootstrap(ctx, "operator", "synthetic administrator password")
+	if err != nil {
+		t.Fatal(err)
+	}
+	public, err := c.CreateBoard(ctx, op, "公開版面", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	private, err := c.CreateBoard(ctx, op, "會員專用", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := c.AssignModerator(ctx, op, public, op.Name); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.Post(ctx, op, public, 0, "公開主文", "<script>合成資料</script>"); err != nil {
+		t.Fatal(err)
+	}
+	hidden, err := c.Post(ctx, op, public, 0, "隱藏主文", "合成隱藏資料")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := c.Moderate(ctx, op, hidden, true, "測試"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.Post(ctx, op, private, 0, "會員主文", "合成會員資料"); err != nil {
+		t.Fatal(err)
+	}
+	handler := web.Handler(c.Reader(board.GuestAccess))
+	for _, tc := range []struct {
+		path     string
+		status   int
+		contains string
+		excludes string
+	}{
+		{"/", http.StatusOK, "公開版面", "會員專用"},
+		{"/boards/1", http.StatusOK, "公開主文", "隱藏主文"},
+		{"/boards/2", http.StatusNotFound, "", "會員專用"},
+		{"/articles/1", http.StatusOK, "&lt;script&gt;", "<script>"},
+		{"/articles/2", http.StatusNotFound, "", "合成隱藏資料"},
+		{"/articles/3", http.StatusNotFound, "", "合成會員資料"},
+	} {
+		t.Run(tc.path, func(t *testing.T) {
+			response := httptest.NewRecorder()
+			handler.ServeHTTP(response, httptest.NewRequest(http.MethodGet, tc.path, nil))
+			body := response.Body.String()
+			if response.Code != tc.status || !strings.Contains(body, tc.contains) || strings.Contains(body, tc.excludes) {
+				t.Fatalf("HTTP %d: %s", response.Code, body)
+			}
+		})
+	}
+}

@@ -3,6 +3,7 @@
 !docker-entrypoint.sh
 !go.mod
 !go.sum
-!*.go
-!fixtures/
-!fixtures/**
+!cmd/
+!cmd/**
+!internal/
+!internal/**
