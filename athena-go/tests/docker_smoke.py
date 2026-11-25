@@ -18,6 +18,7 @@ if not __debug__:
     raise RuntimeError("Run this smoke test without Python optimization; assertions are required.")
 
 parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument("--platform", choices=["linux/arm64","linux/amd64"],help="Build and run selected architecture")
 parser.add_argument("--baseline-image", help="Existing local image used to populate a volume before upgrading to this checkout")
 args = parser.parse_args()
 
@@ -29,7 +30,7 @@ override = pathlib.Path(workspace.name) / 'compose.yaml'
 def use_image(name):
     # Image names may come from the caller; quote them as a JSON string (valid YAML).
     import json
-    override.write_text('services:\n  athena:\n    image: ' + json.dumps(name) + '\n')
+    override.write_text('services:\n  athena:\n    image: ' + json.dumps(name) + '\n' + ('    platform: ' + args.platform + '\n' if args.platform else ''))
 
 use_image(image)
 env = dict(os.environ, ATHENA_DEMO='1', ATHENA_TELNET_PORT='0', ATHENA_SSH_PORT='0', ATHENA_WEB_PORT='0')
@@ -60,6 +61,18 @@ def ready(expected='站務公告'):
         assert expected in body, body
         return number
     raise RuntimeError('Web listener did not become ready')
+
+
+def healthy():
+    container = docker('ps','-q','athena')
+    end = time.monotonic() + 30
+    while time.monotonic() < end:
+        status = subprocess.check_output(['docker','inspect','--format','{{.State.Health.Status}}',container],text=True).strip()
+        if status == 'healthy':
+            print('Docker health status: healthy',flush=True)
+            return
+        time.sleep(.25)
+    raise RuntimeError('Docker healthcheck did not become healthy')
 
 
 def key():
@@ -100,7 +113,12 @@ try:
     docker('up', '-d', '--build')
     architecture = subprocess.check_output(['docker','image','inspect','--format','{{.Architecture}}',image], text=True).strip()
     print(f'Image architecture: {architecture}', flush=True)
+    if args.platform:
+        assert architecture == args.platform.split('/')[1], architecture
     empty = ready('目前沒有項目')
+    assert visit(empty, '/healthz') == 'ok\n'
+    healthy()
+    docker('exec','-T','athena','athena','-db','/data/athena.sqlite','health','http://127.0.0.1:8080/healthz')
     assert '站務公告' not in visit(empty, '/')
     docker('down', '--volumes')
     env['ATHENA_DEMO'] = '1'
@@ -217,6 +235,33 @@ try:
         print('Container recreation: SQLite articles/accounts/mail, SSH identity and backup persisted PASS', flush=True)
         if args.baseline_image:
             print('Baseline image to new image: unchanged volume and SSH host key PASS', flush=True)
+        assert visit(web, '/healthz') == 'ok\n'
+        healthy()
+        container = docker('ps','-q','athena')
+        with socket.create_connection(('127.0.0.1', port(2323)), timeout=5) as idle:
+            idle.recv(4096)
+            docker('stop','-t','15','athena')
+            assert subprocess.check_output(['docker','inspect','--format','{{.State.ExitCode}}',container],text=True).strip() == '0'
+        print('Health endpoint and SIGTERM shutdown PASS', flush=True)
+        # Restore a separate database file; preserve the synthetic original.
+        restore_started = time.monotonic()
+        docker('run','--rm','-T','--entrypoint','/bin/sh','athena','-c','cp /data/rehearsal.sqlite /data/restored.sqlite')
+        docker('run','--rm','-T','athena','-db','/data/restored.sqlite','check')
+        previous = override.read_text()
+        override.write_text(previous + '    command: [serve, -db, /data/restored.sqlite]\n')
+        docker('up','-d','--no-build','--pull','never')
+        web = ready()
+        assert 'Docker 持久化' in visit(web, '/boards/1')
+        assert 'Docker 升級後發文' not in visit(web, '/boards/1')
+        assert key() == pub
+        with login(known, pub, 'reader') as term:
+            term.wait('password: ')
+            term.send(member_password)
+            term.wait('> ')
+            term.send('mail 1')
+            term.wait('合成站內信內容')
+            term.wait('> ')
+        print(f'Restore backup to separate database PASS ({time.monotonic()-restore_started:.2f}s)',flush=True)
 except BaseException:
     with contextlib.suppress(Exception):
         print(docker('logs','--no-color'))

@@ -73,6 +73,14 @@ func Handler(guest board.Reader, origin ...string) http.Handler {
 		return guest
 	}
 	routes := http.NewServeMux()
+	routes.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
+		if _, err := guest.BoardsPage(r.Context(), 1); err != nil {
+			http.Error(w, "unavailable", http.StatusServiceUnavailable)
+			return
+		}
+		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+		_, _ = w.Write([]byte("ok\n"))
+	})
 	registerPublicAPI(routes, guest)
 	registerFeeds(routes, guest, origin)
 	registerArchiveRead(routes, readerFor)
