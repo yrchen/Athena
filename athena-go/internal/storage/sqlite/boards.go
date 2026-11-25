@@ -224,3 +224,13 @@ func (reader catalogReader) BoardsByCategory(ctx context.Context, category strin
 	}
 	return items, rows.Err()
 }
+
+// CanModerate reports the same board assignment required by lifecycle writes.
+func (c *Catalog) CanModerate(ctx context.Context, p identity.Principal, boardID int64) (bool, error) {
+	if err := c.checkSession(ctx, c.db, p); err != nil {
+		return false, err
+	}
+	var can bool
+	err := c.db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM board_moderators WHERE board_id=? AND account_id=?)`, boardID, p.ID).Scan(&can)
+	return can, err
+}

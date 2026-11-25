@@ -15,6 +15,7 @@ type ModerationEvent struct {
 	At     int64
 }
 type Moderation interface {
+	CanModerate(context.Context, identity.Principal, int64) (bool, error)
 	DeleteArticle(context.Context, identity.Principal, int64, bool, string) error
 	Moderate(context.Context, identity.Principal, int64, bool, string) error
 	ModerationLog(context.Context, identity.Principal, int64) ([]ModerationEvent, error)
@@ -28,6 +29,7 @@ func validateReason(reason string) error {
 }
 
 type Repository interface {
+	CanModerate(context.Context, identity.Principal, int64) (bool, error)
 	SetDeletion(context.Context, identity.Principal, int64, bool, string) error
 	SetModeration(context.Context, identity.Principal, int64, bool, string) error
 	ModerationLog(context.Context, identity.Principal, int64) ([]ModerationEvent, error)
@@ -49,6 +51,10 @@ func (s Service) DeleteArticle(ctx context.Context, p identity.Principal, id int
 }
 func (s Service) ModerationLog(ctx context.Context, p identity.Principal, id int64) ([]ModerationEvent, error) {
 	return s.store.ModerationLog(ctx, p, id)
+}
+
+func (s Service) CanModerate(ctx context.Context, p identity.Principal, boardID int64) (bool, error) {
+	return s.store.CanModerate(ctx, p, boardID)
 }
 
 var _ Moderation = Service{}

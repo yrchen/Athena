@@ -26,29 +26,32 @@ type webLink struct {
 }
 
 type webPage struct {
-	Title                    string
-	Board                    int64
-	BoardTitle               string
-	Article                  bool
-	ArticleID                int64
-	CanReply, CanReact       bool
-	Inbox, MailView          bool
-	Home, MailSent           bool
-	MailBody, MailByline     string
-	Byline                   string
-	Body                     []articleRun
-	Reactions                []webReaction
-	Links                    []webLink
-	Number                   int64
-	Previous, Next           string
-	Search                   bool
-	SearchField, SearchQuery string
-	Members, Login           bool
-	Account, LoginError      string
-	Status                   int
-	Personal                 bool
-	Favorites, Collections   []webLink
-	Reading                  reading.State
+	Title                                                                                  string
+	Board                                                                                  int64
+	BoardTitle                                                                             string
+	Article                                                                                bool
+	ArticleID                                                                              int64
+	CanReply, CanReact                                                                     bool
+	Inbox, MailView                                                                        bool
+	Home, MailSent                                                                         bool
+	MailBody, MailByline                                                                   string
+	Byline                                                                                 string
+	Body                                                                                   []articleRun
+	Reactions                                                                              []webReaction
+	Links                                                                                  []webLink
+	Number                                                                                 int64
+	Previous, Next                                                                         string
+	Search                                                                                 bool
+	SearchField, SearchQuery                                                               string
+	Members, Login                                                                         bool
+	Account, LoginError                                                                    string
+	Status                                                                                 int
+	Personal                                                                               bool
+	Favorites, Collections                                                                 []webLink
+	Reading                                                                                reading.State
+	Staff, SystemAdmin, Manage, BoardManage, Audit, CanModerate, CanAudit, Hidden, Deleted bool
+	Metadata                                                                               board.Metadata
+	Events                                                                                 []auditEvent
 }
 
 func Handler(guest board.Reader) http.Handler {
@@ -154,7 +157,7 @@ func Handler(guest board.Reader) http.Handler {
 			Reactions:  renderReactions(reactions),
 			BoardTitle: contentpkg.PlainText(entry.Title),
 			Title:      contentpkg.PlainText(article.Title), Board: article.BoardID, Article: true,
-			Byline: article.Byline(), Body: renderArticle(article.Body), ArticleID: article.ID, CanReply: article.ReplyTo == nil && !article.Deleted && !article.Hidden, CanReact: !article.Deleted,
+			Byline: article.Byline(), Body: renderArticle(article.Body), ArticleID: article.ID, CanReply: article.ReplyTo == nil && !article.Deleted && !article.Hidden, CanReact: !article.Deleted, Hidden: article.Hidden, Deleted: article.Deleted,
 		})
 	})
 	return withHeaders(routes)
@@ -222,6 +225,17 @@ func showPage(w http.ResponseWriter, r *http.Request, page webPage) {
 	if state, ok := r.Context().Value(memberContextKey{}).(memberContext); ok {
 		page.Members = true
 		page.Account = state.principal.Name
+		page.Staff = state.principal.Staff
+		page.SystemAdmin = state.principal.SystemAdmin
+		if page.Article && state.moderation != nil {
+			can, err := state.moderation.CanModerate(r.Context(), state.principal, page.Board)
+			if err != nil {
+				writingError(w, r, err)
+				return
+			}
+			page.CanModerate = can
+			page.CanAudit = can || page.Staff
+		}
 		if page.Article && state.library != nil {
 			readingState, err := state.library.ReadingState(r.Context(), state.principal, page.ArticleID)
 			if err != nil {

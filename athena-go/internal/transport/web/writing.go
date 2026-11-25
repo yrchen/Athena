@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"athena-go/internal/article"
+	"athena-go/internal/board"
 	"athena-go/internal/identity"
 	"athena-go/internal/reading"
 	"athena-go/internal/transport"
@@ -36,7 +37,7 @@ func writingError(w http.ResponseWriter, r *http.Request, err error) {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 	case errors.Is(err, identity.ErrDenied), errors.Is(err, identity.ErrSessionExpired):
 		http.Error(w, "權限不足或登入已失效", http.StatusForbidden)
-	case errors.Is(err, identity.ErrUnavailable):
+	case errors.Is(err, identity.ErrUnavailable), errors.Is(err, board.ErrNotFound):
 		http.NotFound(w, r)
 	default:
 		http.Error(w, "暫時無法完成操作", http.StatusInternalServerError)
