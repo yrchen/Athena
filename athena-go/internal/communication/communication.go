@@ -65,6 +65,9 @@ func (s *Service) Waterball(ctx context.Context, p identity.Principal, to, text 
 	return s.send(ctx, p, to, text, "waterball")
 }
 func (s *Service) send(ctx context.Context, p identity.Principal, to, text, kind string) error {
+	if !article.ValidTitle(text) {
+		return article.ErrInvalidText
+	}
 	text = article.PlainText(text)
 	if !article.ValidTitle(text) {
 		return article.ErrInvalidText
@@ -139,6 +142,9 @@ func (s *Service) JoinRoom(ctx context.Context, p identity.Principal, join bool)
 	return nil
 }
 func (s *Service) Chat(ctx context.Context, p identity.Principal, text string) error {
+	if !article.ValidTitle(text) {
+		return article.ErrInvalidText
+	}
 	text = article.PlainText(text)
 	if !article.ValidTitle(text) {
 		return article.ErrInvalidText
