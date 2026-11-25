@@ -11,6 +11,7 @@ import (
 
 	contentpkg "athena-go/internal/article"
 	"athena-go/internal/board"
+	"athena-go/internal/reading"
 	"athena-go/internal/transport"
 )
 
@@ -45,6 +46,9 @@ type webPage struct {
 	Members, Login           bool
 	Account, LoginError      string
 	Status                   int
+	Personal                 bool
+	Favorites, Collections   []webLink
+	Reading                  reading.State
 }
 
 func Handler(guest board.Reader) http.Handler {
@@ -218,6 +222,14 @@ func showPage(w http.ResponseWriter, r *http.Request, page webPage) {
 	if state, ok := r.Context().Value(memberContextKey{}).(memberContext); ok {
 		page.Members = true
 		page.Account = state.principal.Name
+		if page.Article && state.library != nil {
+			readingState, err := state.library.ReadingState(r.Context(), state.principal, page.ArticleID)
+			if err != nil {
+				writingError(w, r, err)
+				return
+			}
+			page.Reading = readingState
+		}
 		if page.Account != "" && page.Home {
 			page.Title = "會員看板"
 		}

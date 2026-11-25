@@ -8,6 +8,7 @@ import (
 
 	"athena-go/internal/article"
 	"athena-go/internal/identity"
+	"athena-go/internal/reading"
 	"athena-go/internal/transport"
 )
 
@@ -31,7 +32,7 @@ func parseWritingForm(w http.ResponseWriter, r *http.Request) bool {
 }
 func writingError(w http.ResponseWriter, r *http.Request, err error) {
 	switch {
-	case errors.Is(err, article.ErrInvalidText):
+	case errors.Is(err, article.ErrInvalidText), errors.Is(err, reading.ErrInvalidProgress):
 		http.Error(w, err.Error(), http.StatusBadRequest)
 	case errors.Is(err, identity.ErrDenied), errors.Is(err, identity.ErrSessionExpired):
 		http.Error(w, "權限不足或登入已失效", http.StatusForbidden)

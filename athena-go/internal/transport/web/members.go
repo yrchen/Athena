@@ -12,11 +12,13 @@ import (
 	"athena-go/internal/board"
 	"athena-go/internal/identity"
 	"athena-go/internal/mail"
+	"athena-go/internal/reading"
 )
 
 type MemberBackend interface {
 	article.Writer
 	mail.Mailbox
+	reading.Library
 	board.Catalog
 	Authenticate(context.Context, string, string) (identity.Principal, error)
 	CheckSession(context.Context, identity.Principal) error
@@ -26,6 +28,7 @@ type memberContextKey struct{}
 type memberContext struct {
 	principal identity.Principal
 	reader    board.Reader
+	library   reading.Library
 }
 
 type loginSession struct {
@@ -116,6 +119,7 @@ func MemberHandler(backend MemberBackend, secure bool) http.Handler {
 		http.Redirect(w, r, "/", http.StatusSeeOther)
 	})
 	registerWriting(routes, backend)
+	registerReading(routes, backend)
 	protected := http.NewCrossOriginProtection().Handler(routes)
 	return withHeaders(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		state := memberContext{}
@@ -123,6 +127,7 @@ func MemberHandler(backend MemberBackend, secure bool) http.Handler {
 			if entry, ok := store.get(cookie.Value, time.Now()); ok && backend.CheckSession(r.Context(), entry.principal) == nil {
 				state.principal = entry.principal
 				state.reader = backend.MemberReader(entry.principal)
+				state.library = backend
 			} else {
 				store.remove(cookie.Value)
 				http.SetCookie(w, memberCookie("", secure, -1))

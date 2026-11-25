@@ -43,7 +43,7 @@ func TestReactionMigrationPreservesArticleThread(t *testing.T) {
 		t.Fatalf("推文：%+v %v", items, err)
 	}
 	var version int
-	if err := c.db.QueryRowContext(ctx, "PRAGMA user_version").Scan(&version); err != nil || version != 9 {
+	if err := c.db.QueryRowContext(ctx, "PRAGMA user_version").Scan(&version); err != nil || version != 10 {
 		t.Fatalf("migration：%d %v", version, err)
 	}
 }
