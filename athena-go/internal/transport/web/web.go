@@ -6,15 +6,12 @@ import (
 	"errors"
 	"html/template"
 	"net/http"
-	"regexp"
 	"strconv"
 
 	contentpkg "athena-go/internal/article"
 	"athena-go/internal/board"
 	"athena-go/internal/transport"
 )
-
-var webANSI = regexp.MustCompile("\x1b\\[[0-9;]*m")
 
 //go:embed page.html
 var pageHTML string
@@ -32,7 +29,8 @@ type webPage struct {
 	BoardTitle string
 	Article    bool
 	Byline     string
-	Body       string
+	Body       []articleRun
+	Reactions  []webReaction
 	Links      []webLink
 }
 
@@ -84,10 +82,20 @@ func Handler(reader board.Reader) http.Handler {
 			http.Error(w, "暫時無法取得看板", http.StatusInternalServerError)
 			return
 		}
+		reactions, err := reader.Reactions(r.Context(), id)
+		if errors.Is(err, board.ErrNotFound) {
+			http.NotFound(w, r)
+			return
+		}
+		if err != nil {
+			http.Error(w, "暫時無法取得推文", http.StatusInternalServerError)
+			return
+		}
 		showPage(w, webPage{
+			Reactions:  renderReactions(reactions),
 			BoardTitle: contentpkg.PlainText(entry.Title),
 			Title:      contentpkg.PlainText(article.Title), Board: article.BoardID, Article: true,
-			Byline: article.Byline(), Body: contentpkg.PlainText(webANSI.ReplaceAllString(article.Body, "")),
+			Byline: article.Byline(), Body: renderArticle(article.Body),
 		})
 	})
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
