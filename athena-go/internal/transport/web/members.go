@@ -115,10 +115,10 @@ func memberCookie(token string, secure bool, maxAge int) *http.Cookie {
 // MemberHandler is enabled only on HTTPS or an explicitly selected local HTTP demo.
 // Sessions are process-local, expire after twelve hours and are checked against
 // the shared account generation on every request.
-func MemberHandler(backend MemberBackend, secure bool) http.Handler {
+func MemberHandler(backend MemberBackend, secure bool, origin ...string) http.Handler {
 	store := &sessions{entries: make(map[string]loginSession), open: backend.Open}
 	routes := http.NewServeMux()
-	routes.Handle("/", Handler(backend.GuestReader()))
+	routes.Handle("/", Handler(backend.GuestReader(), origin...))
 	routes.HandleFunc("GET /login", func(w http.ResponseWriter, r *http.Request) {
 		showPage(w, r, webPage{Title: "會員登入", Login: true})
 	})

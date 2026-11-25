@@ -52,14 +52,17 @@ type rssFeed struct {
 	Channel rssChannel `xml:"channel"`
 }
 
-func feedURL(r *http.Request, path string) string {
+func feedURL(r *http.Request, path string, origin []string) string {
+	if len(origin) > 0 && origin[0] != "" {
+		return origin[0] + path
+	}
 	scheme := "http"
 	if r.TLS != nil {
 		scheme = "https"
 	}
 	return (&url.URL{Scheme: scheme, Host: r.Host, Path: path}).String()
 }
-func registerFeeds(routes *http.ServeMux, guest board.Reader) {
+func registerFeeds(routes *http.ServeMux, guest board.Reader, origin []string) {
 	for _, format := range []string{"atom", "rss"} {
 		routes.HandleFunc("GET /boards/{id}/"+format+".xml", func(w http.ResponseWriter, r *http.Request) {
 			id, err := transport.PositiveID(r.PathValue("id"))
@@ -81,15 +84,19 @@ func registerFeeds(routes *http.ServeMux, guest board.Reader) {
 				writingError(w, r, err)
 				return
 			}
+			if n > 1 && len(page.Entries) == 0 {
+				http.NotFound(w, r)
+				return
+			}
 			title := article.PlainText(b.Title)
-			base := feedURL(r, "/boards/"+strconv.FormatInt(id, 10))
-			self := feedURL(r, r.URL.Path) + "?page=" + strconv.FormatInt(n, 10)
+			base := feedURL(r, "/boards/"+strconv.FormatInt(id, 10), origin)
+			self := feedURL(r, r.URL.Path, origin) + "?page=" + strconv.FormatInt(n, 10)
 			atom := atomFeed{XMLNS: "http://www.w3.org/2005/Atom", ID: base, Title: title, Updated: time.Unix(0, 0).UTC().Format(time.RFC3339), Links: []atomLink{{base, "alternate"}, {self, "self"}}}
 			if page.HasNext {
-				atom.Links = append(atom.Links, atomLink{feedURL(r, r.URL.Path) + "?page=" + strconv.FormatInt(n+1, 10), "next"})
+				atom.Links = append(atom.Links, atomLink{feedURL(r, r.URL.Path, origin) + "?page=" + strconv.FormatInt(n+1, 10), "next"})
 			}
 			if n > 1 {
-				atom.Links = append(atom.Links, atomLink{feedURL(r, r.URL.Path) + "?page=" + strconv.FormatInt(n-1, 10), "previous"})
+				atom.Links = append(atom.Links, atomLink{feedURL(r, r.URL.Path, origin) + "?page=" + strconv.FormatInt(n-1, 10), "previous"})
 			}
 			rss := rssFeed{Version: "2.0", AtomNS: "http://www.w3.org/2005/Atom", Channel: rssChannel{Title: title, Link: base, Description: "雅典娜 BBS 公開文章", Links: atom.Links[1:]}}
 			for _, entry := range page.Entries {
@@ -98,7 +105,7 @@ func registerFeeds(routes *http.ServeMux, guest board.Reader) {
 					writingError(w, r, err)
 					return
 				}
-				link := feedURL(r, "/articles/"+strconv.FormatInt(item.ID, 10))
+				link := feedURL(r, "/articles/"+strconv.FormatInt(item.ID, 10), origin)
 				updated := time.Unix(0, 0).UTC()
 				date := ""
 				if item.CreatedAt != nil {

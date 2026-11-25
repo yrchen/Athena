@@ -43,6 +43,10 @@ func registerPublicAPI(routes *http.ServeMux, guest board.Reader) {
 			writingError(w, r, err)
 			return
 		}
+		if n > 1 && len(items.Entries) == 0 {
+			http.NotFound(w, r)
+			return
+		}
 		writeJSON(w, publicEntries(items, n, "/boards/"))
 	})
 	routes.HandleFunc("GET /api/v1/boards/{id}/articles", func(w http.ResponseWriter, r *http.Request) {
@@ -62,6 +66,10 @@ func registerPublicAPI(routes *http.ServeMux, guest board.Reader) {
 		items, err := guest.ArticlesPage(r.Context(), id, n)
 		if err != nil {
 			writingError(w, r, err)
+			return
+		}
+		if n > 1 && len(items.Entries) == 0 {
+			http.NotFound(w, r)
 			return
 		}
 		writeJSON(w, publicEntries(items, n, "/articles/"))

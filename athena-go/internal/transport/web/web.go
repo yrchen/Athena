@@ -27,6 +27,7 @@ type webLink struct {
 }
 
 type webPage struct {
+	PublicFeed                                                                             bool
 	Terminal, TerminalAvailable                                                            bool
 	Columns, Rows                                                                          int
 	Communication                                                                          bool
@@ -64,7 +65,7 @@ type webPage struct {
 	Events                                                                                 []auditEvent
 }
 
-func Handler(guest board.Reader) http.Handler {
+func Handler(guest board.Reader, origin ...string) http.Handler {
 	readerFor := func(r *http.Request) board.Reader {
 		if state, ok := r.Context().Value(memberContextKey{}).(memberContext); ok && state.reader != nil {
 			return state.reader
@@ -73,7 +74,7 @@ func Handler(guest board.Reader) http.Handler {
 	}
 	routes := http.NewServeMux()
 	registerPublicAPI(routes, guest)
-	registerFeeds(routes, guest)
+	registerFeeds(routes, guest, origin)
 	registerArchiveRead(routes, readerFor)
 	routes.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
 		number, ok := pageNumber(w, r)
@@ -131,7 +132,8 @@ func Handler(guest board.Reader) http.Handler {
 			return
 		}
 		items, err := readerFor(r).ArticlesPage(r.Context(), entry.ID, number)
-		showList(w, r, webPage{Title: contentpkg.PlainText(entry.Title), Board: entry.ID, Number: number}, "/articles/", items, err)
+		_, publicErr := guest.Board(r.Context(), id)
+		showList(w, r, webPage{Title: contentpkg.PlainText(entry.Title), Board: entry.ID, Number: number, PublicFeed: publicErr == nil}, "/articles/", items, err)
 	})
 	routes.HandleFunc("GET /articles/{id}", func(w http.ResponseWriter, r *http.Request) {
 		id, err := transport.PositiveID(r.PathValue("id"))
