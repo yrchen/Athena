@@ -95,3 +95,26 @@ func TestResizeKeepsSourcePosition(t *testing.T) {
 		t.Fatalf("頁碼 %d，位置 %d", s.page, s.offsets[s.page*s.rows()])
 	}
 }
+
+func TestResizeRoundTripPreservesSourceAnchor(t *testing.T) {
+	reader := &readingCatalog{current: article.Article{Title: "合成文章", Body: strings.Repeat("短行\n", 100)}}
+	size := termutil.Size{Columns: 80, Rows: 24}
+	s := session{reader: reader, articleID: 1, level: 2, size: size, dimensions: func() termutil.Size { return size }}
+	if err := s.refreshArticle(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	s.page = 2
+	size = termutil.Size{Columns: 80, Rows: 17}
+	s.updateSize()
+	if err := s.refreshArticle(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	size = termutil.Size{Columns: 80, Rows: 24}
+	s.updateSize()
+	if err := s.refreshArticle(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if s.page != 2 {
+		t.Fatalf("回到原尺寸的頁碼：%d", s.page)
+	}
+}

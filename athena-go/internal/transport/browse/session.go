@@ -83,7 +83,7 @@ func (s *session) updateSize() {
 	if next == s.size {
 		return
 	}
-	if s.level == 2 && len(s.offsets) > 0 {
+	if s.level == 2 && len(s.offsets) > 0 && s.resizeAnchor == nil {
 		anchor := s.offsets[min(s.page*s.rows(), len(s.offsets)-1)]
 		s.resizeAnchor = &anchor
 	}
@@ -266,8 +266,10 @@ func (s *session) navigate(ctx context.Context, pressed termutil.Key) error {
 			s.clearArticle()
 			return s.loadArticles(ctx)
 		case termutil.KeyDown, termutil.KeyNextPage, termutil.KeyOpen:
+			s.resizeAnchor = nil
 			s.page = min(s.page+1, s.lastPage())
 		case termutil.KeyUp, termutil.KeyPrevPage:
+			s.resizeAnchor = nil
 			s.page = max(s.page-1, 0)
 		}
 	}
@@ -297,7 +299,6 @@ func (s *session) refreshArticle(ctx context.Context) error {
 	if s.resizeAnchor != nil {
 		line := sort.Search(len(s.offsets), func(i int) bool { return s.offsets[i] > *s.resizeAnchor }) - 1
 		s.page = max(0, line) / s.rows()
-		s.resizeAnchor = nil
 	}
 	s.page = min(s.page, s.lastPage())
 	return nil
