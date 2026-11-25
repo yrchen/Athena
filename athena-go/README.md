@@ -103,7 +103,7 @@ ssh -p 2222 operator@127.0.0.1
 
 僅在隔離的本機測試，可加上 `-web-local-http`，或使用 `ATHENA_WEB_LOCAL_HTTP=1 docker compose up -d --build`（Compose 預設僅發布至主機回環位址）；此模式不加密傳輸，不應用於正式站或真實帳號。不可與 HTTPS 同時啟用。
 
-登入工作階段期限為 12 小時，登出即撤銷；重啟服務亦需重新登入。帳號密碼重設及權限世代變更沿用 SSH 的撤銷規則。瀏覽器使用 HttpOnly、SameSite=Strict Cookie，HTTPS 模式另設 Secure；登入及登出採 POST 與標準跨來源保護。未登入或工作階段失效時仍可公開閱讀。
+登入工作階段期限為 12 小時，登出即撤銷；重啟服務亦需重新登入。帳號密碼重設及權限世代變更沿用 SSH 的撤銷規則。瀏覽器使用 HttpOnly、SameSite=Strict Cookie，HTTPS 模式另設 Secure；登入及登出採 POST 與標準跨來源保護。未登入或工作階段失效時仍可公開閱讀。登入後可在看板列表底部發表文章，在主文下方回覆或新增推／噓／留言；頁首「站內信」可查看收件匣、閱讀及寄送。Web 與 SSH 共用文章與站內信領域操作、內容限制及資料，Telnet 維持唯讀。
 
 ## 站內信
 

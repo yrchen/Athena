@@ -206,10 +206,10 @@ func (reader catalogReader) entriesPage(ctx context.Context, number int64, query
 func (reader catalogReader) Article(ctx context.Context, id int64) (article.Article, error) {
 	var article article.Article
 	err := reader.db.QueryRowContext(ctx, `
-SELECT articles.id, articles.reply_to, articles.deleted, articles.board_id, articles.title, articles.body, articles.author_name, articles.created_at
+SELECT articles.id, articles.reply_to, articles.deleted, articles.hidden, articles.board_id, articles.title, articles.body, articles.author_name, articles.created_at
 FROM articles JOIN boards ON boards.id = articles.board_id
 WHERE articles.id = ? AND `+readableArticle, reader.arguments(id)...).
-		Scan(&article.ID, &article.ReplyTo, &article.Deleted, &article.BoardID, &article.Title, &article.Body, &article.Author, &article.CreatedAt)
+		Scan(&article.ID, &article.ReplyTo, &article.Deleted, &article.Hidden, &article.BoardID, &article.Title, &article.Body, &article.Author, &article.CreatedAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		err = board.ErrNotFound
 	}
