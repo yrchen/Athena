@@ -34,3 +34,45 @@ docker compose run --rm athena -db /data/new.sqlite check
 ## Web 會員連線
 
 公開 HTTP 預設不接受會員登入。正式站啟用會員功能時使用 `-web-tls-cert` 與 `-web-tls-key` 指定有效 TLS 憑證及私鑰，並以 HTTPS 連線；憑證與私鑰應由維運者管理、不得提交至版本庫。`-web-local-http`／`ATHENA_WEB_LOCAL_HTTP=1` 僅供隔離合成資料測試。工作階段僅存在程序記憶體，服務重啟後需重新登入。正式站依 [重構規劃](../docs/REFACTORING.md) 使用 HTTPS 反向代理；代理端也以 HTTPS 連至 Athena 的 TLS 監聽位址，驗證上游憑證及主機名稱，保留外部 Host 供瀏覽器同來源檢查。後端監聽限制於代理可達的私有網路，不使用本機 HTTP 測試模式。
+
+## R29 候選版演練
+
+在乾淨 worktree 固定候選 SHA，依序執行：
+
+```sh
+git rev-parse HEAD
+cd athena-go
+go build ./...
+go test -race -count=1 ./...
+go vet ./...
+test -z "$(gofmt -l .)"
+python3 tests/docker_smoke.py --platform linux/arm64
+python3 tests/docker_smoke.py --platform linux/amd64
+```
+
+在 ARM64 主機上的 AMD64 容器屬模擬或轉譯環境，不能視為原生 AMD64 驗收。可另外指定 `--baseline-image` 使用已保留的上一版本機映像，在同資料卷驗證升級；演練只使用合成資料與獨立 Compose 資源。記錄兩架構的實際映像與執行環境、最終 SHA、CI、回歸、備份還原時間，以及未執行項目。正式發布及 Registry 推送另依發布授權執行。
+
+`GET /healthz` 為不含站台內容的健康探測，資料庫可讀時回傳 200，失敗回傳 503；預設容器以 `athena -db /data/athena.sqlite health http://127.0.0.1:8080/healthz` 探測。HTTPS 容器應將 HEALTHCHECK 改為對應 HTTPS URL，並確保探測程序信任維運方的憑證鏈及主機名稱。健康探測非完整性檢查，不取代維護期間的 `check`。
+
+SIGTERM/SIGINT 會關閉終端監聽與既有連線，Web 最多等待 10 秒結束現有請求，再關閉資料庫。Compose 停止等待時間建議至少 15 秒。不要直接刪除資料卷。
+
+反向代理範例（Nginx，外部站台與後端皆使用 TLS）：
+
+```nginx
+server {
+    listen 443 ssl;
+    server_name bbs.example.org;
+    ssl_certificate /etc/nginx/tls/fullchain.pem;
+    ssl_certificate_key /etc/nginx/tls/privkey.pem;
+    location / {
+        proxy_pass https://athena.internal:8080;
+        proxy_ssl_server_name on;
+        proxy_ssl_name athena.internal;
+        proxy_ssl_verify on;
+        proxy_ssl_trusted_certificate /etc/nginx/tls/upstream-ca.pem;
+        proxy_set_header Host $host;
+    }
+}
+```
+
+後端使用 `-web-tls-cert`、`-web-tls-key` 與 `-web-public-origin https://bbs.example.org`；憑證、監聽網路及 Docker healthcheck 依實際環境配置。上述為設定範例，需在發布前驗證實際憑證與代理，不將範例視為正式部署證據。

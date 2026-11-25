@@ -14,7 +14,10 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"os/signal"
 	"strings"
+	"sync"
+	"syscall"
 	"time"
 
 	"athena-go/internal/legacy"
@@ -69,12 +72,14 @@ func Run() error {
 	}
 	ctx := context.Background()
 	switch {
+	case flag.NArg() == 2 && flag.Arg(0) == "health":
+		return probeHealth(ctx, flag.Arg(1))
 	case flag.NArg() == 2 && flag.Arg(0) == "backup":
 		return sqlite.BackupDatabase(ctx, *database, flag.Arg(1))
 	case flag.NArg() == 1 && flag.Arg(0) == "check":
 		return sqlite.CheckDatabase(ctx, *database)
 	case flag.NArg() != 0 && flag.Arg(0) != "import" && !(flag.NArg() == 3 && flag.Arg(0) == "import-private") && !(flag.NArg() == 2 && flag.Arg(0) == "import-members") && (flag.NArg() != 2 || flag.Arg(0) != "bootstrap"):
-		return errors.New("管理指令：bootstrap 帳號、backup 目的檔案、check、preflight 看板、import 看板、import-members 對照表或 import-private 類型 對照表")
+		return errors.New("管理指令：bootstrap 帳號、backup 目的檔案、health URL、check、preflight 看板、import 看板、import-members 對照表或 import-private 類型 對照表")
 	}
 	var seed fs.FS
 	if *demo || *database == "" {
@@ -135,6 +140,10 @@ func Run() error {
 		return nil
 	}
 
+	ctx, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	var servers sync.WaitGroup
+	defer func() { stop(); servers.Wait() }()
 	telnet, err := net.Listen("tcp", *addr)
 	if err != nil {
 		return err
@@ -156,9 +165,13 @@ func Run() error {
 		}
 		defer listener.Close()
 		config := sshtransport.Config(ctx, c, signer)
-		go serveConnections("SSH", listener, 32, func(conn net.Conn) {
-			sshtransport.Serve(ctx, conn, config, c)
-		})
+		servers.Add(1)
+		go func() {
+			defer servers.Done()
+			serveConnections(ctx, "SSH", listener, 32, func(conn net.Conn) {
+				sshtransport.Serve(ctx, conn, config, c)
+			})
+		}()
 	}
 
 	if *webAddr != "" {
@@ -183,7 +196,13 @@ func Run() error {
 			Handler: handler, TLSConfig: tlsConfig, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second,
 			WriteTimeout: 15 * time.Second, IdleTimeout: 30 * time.Second, MaxHeaderBytes: 16 * 1024,
 		}
-		defer web.Close()
+		defer func() {
+			shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+			defer cancel()
+			if err := web.Shutdown(shutdownCtx); err != nil {
+				web.Close()
+			}
+		}()
 		log.Printf("Athena Web %s", listener.Addr())
 		go func() {
 			var err error
@@ -198,16 +217,20 @@ func Run() error {
 		}()
 	}
 
-	serveConnections("Telnet", telnet, 128, func(conn net.Conn) {
+	serveConnections(ctx, "Telnet", telnet, 128, func(conn net.Conn) {
 		conn.SetDeadline(time.Now().Add(30 * time.Minute))
 		telnettransport.RunSession(ctx, conn, c.GuestReader(), log.Printf)
 	})
 	return nil
 }
 
-func serveConnections(name string, listener net.Listener, capacity int, handle func(net.Conn)) {
+func serveConnections(ctx context.Context, name string, listener net.Listener, capacity int, handle func(net.Conn)) {
 	log.Printf("Athena %s %s", name, listener.Addr())
 	slots := make(chan struct{}, capacity)
+	var active sync.WaitGroup
+	stopAccept := context.AfterFunc(ctx, func() { listener.Close() })
+	defer stopAccept()
+	defer active.Wait()
 	for {
 		conn, err := listener.Accept()
 		if err != nil {
@@ -218,7 +241,11 @@ func serveConnections(name string, listener net.Listener, capacity int, handle f
 		}
 		select {
 		case slots <- struct{}{}:
+			active.Add(1)
 			go func() {
+				defer active.Done()
+				stopConn := context.AfterFunc(ctx, func() { conn.Close() })
+				defer stopConn()
 				defer func() { <-slots }()
 				defer conn.Close()
 				handle(conn)
@@ -227,4 +254,21 @@ func serveConnections(name string, listener net.Listener, capacity int, handle f
 			conn.Close()
 		}
 	}
+}
+
+func probeHealth(ctx context.Context, target string) error {
+	client := &http.Client{Timeout: 3 * time.Second}
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, target, nil)
+	if err != nil {
+		return err
+	}
+	response, err := client.Do(request)
+	if err != nil {
+		return err
+	}
+	defer response.Body.Close()
+	if response.StatusCode != http.StatusOK {
+		return fmt.Errorf("健康檢查 HTTP %d", response.StatusCode)
+	}
+	return nil
 }

@@ -25,5 +25,7 @@ WORKDIR /data
 
 EXPOSE 2323 2222 8080
 
+HEALTHCHECK --interval=10s --timeout=5s --start-period=15s CMD ["/usr/local/bin/athena", "-db", "/data/athena.sqlite", "health", "http://127.0.0.1:8080/healthz"]
+
 ENTRYPOINT ["/usr/local/bin/athena-entrypoint"]
 CMD ["serve"]
