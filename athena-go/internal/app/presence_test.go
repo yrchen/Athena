@@ -83,12 +83,28 @@ func TestOnlineAcrossTransports(t *testing.T) {
 		t.Fatalf("login: %d", secondLogin.Code)
 	}
 	secondCookie := secondLogin.Result().Cookies()[0]
+	page = request("GET", "/online", nil, secondCookie)
+	if strings.Count(page.Body.String(), "<li>reader</li>") != 1 {
+		t.Fatal("duplicate online member")
+	}
 	readerTerm.send("quit")
 	waitDone()
 	page = request("GET", "/online", nil, secondCookie)
 	if !strings.Contains(page.Body.String(), "<li>reader</li>") {
 		t.Fatal("remaining Web session lost")
 	}
+	if r := request("POST", "/logout", nil, secondCookie); r.Code != 303 {
+		t.Fatalf("logout: %d", r.Code)
+	}
+	term.send("online")
+	if got := term.through("> "); strings.Contains(got, "reader") {
+		t.Fatalf("closed reader retained: %q", got)
+	}
+	secondLogin = request("POST", "/login", url.Values{"name": {"reader"}, "password": {"synthetic member password"}}, nil)
+	if secondLogin.Code != 303 {
+		t.Fatalf("login: %d", secondLogin.Code)
+	}
+	secondCookie = secondLogin.Result().Cookies()[0]
 	client.Close()
 	waitDone()
 	page = request("GET", "/online", nil, secondCookie)
