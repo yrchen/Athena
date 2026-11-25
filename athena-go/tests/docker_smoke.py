@@ -2,21 +2,17 @@
 """Isolated Docker smoke: synthetic data and ephemeral Compose resources."""
 import argparse
 import contextlib
-import errno
-import fcntl
 import os
 import pathlib
-import pty
 import re
-import select
 import socket
-import struct
 import subprocess
 import tempfile
-import termios
 import time
 import urllib.request
 import uuid
+
+from smoke_terminal import Terminal
 
 if not __debug__:
     raise RuntimeError("Run this smoke test without Python optimization; assertions are required.")
@@ -65,52 +61,6 @@ def ready(expected='站務公告'):
         return number
     raise RuntimeError('Web listener did not become ready')
 
-class Terminal:
-    def __init__(self, args):
-        self.pid, self.fd = pty.fork()
-        if self.pid == 0:
-            os.chdir(workdir)
-            os.execvpe(args[0], args, env)
-        fcntl.ioctl(self.fd, termios.TIOCSWINSZ, struct.pack('HHHH', 24, 80, 0, 0))
-        self.buffer = b''
-    def wait(self, marker):
-        mark = marker.encode()
-        end = time.monotonic()+15
-        while mark not in self.buffer:
-            readable, _, _ = select.select([self.fd], [], [], max(0, end-time.monotonic()))
-            if not readable:
-                raise RuntimeError(f'PTY did not receive {marker!r}')
-            try:
-                chunk = os.read(self.fd, 4096)
-            except OSError as exc:
-                if exc.errno != errno.EIO:
-                    raise
-                chunk = b''
-            if not chunk:
-                raise RuntimeError(f'PTY closed unexpectedly while waiting for {marker!r}')
-            self.buffer += chunk
-        before, self.buffer = self.buffer.split(mark, 1)
-        return before.decode('utf-8', errors='replace')
-    def send(self, line):
-        os.write(self.fd, line.encode()+b'\r')
-    def finish(self):
-        deadline = time.monotonic()+15
-        while time.monotonic()<deadline:
-            who, state = os.waitpid(self.pid, os.WNOHANG)
-            if who:
-                self.pid = 0
-                os.close(self.fd)
-                return os.waitstatus_to_exitcode(state)
-            time.sleep(.04)
-        raise RuntimeError('PTY child did not finish')
-    def __enter__(self):
-        return self
-    def __exit__(self, *unused):
-        if self.pid:
-            with contextlib.suppress(ProcessLookupError):
-                os.kill(self.pid, 15)
-            os.waitpid(self.pid, 0)
-            os.close(self.fd)
 
 def key():
     return docker('exec', '-T', 'athena', 'cat', '/data/ssh_host_ed25519_key.pub').split()[:2]
@@ -119,7 +69,7 @@ def login(known_hosts, public_key, user="operator", method="password"):
     ssh_port = port(2222)
     known_hosts.write_text(f'[127.0.0.1]:{ssh_port} '+' '.join(public_key)+'\n')
     return Terminal(['/usr/bin/ssh', '-F', '/dev/null', '-tt', '-o', 'LogLevel=ERROR', '-o', f'UserKnownHostsFile={known_hosts}',
-                     '-o', 'StrictHostKeyChecking=yes', '-o', f'PreferredAuthentications={method}', '-p', str(ssh_port), f'{user}@127.0.0.1'])
+                     '-o', 'StrictHostKeyChecking=yes', '-o', f'PreferredAuthentications={method}', '-p', str(ssh_port), f'{user}@127.0.0.1'], workdir, env)
 
 def telnet_verify(encoding):
     with socket.create_connection(('127.0.0.1', port(2323)), timeout=5) as conn:
@@ -167,7 +117,7 @@ try:
     telnet_verify('utf-8')
     pub = key()
     password = 'synthetic docker administrator password'
-    with Terminal(compose+['run','--rm','athena','bootstrap','operator']) as term:
+    with Terminal(compose+['run','--rm','athena','bootstrap','operator'], workdir, env) as term:
         term.wait('站務密碼: ')
         term.send(password)
         assert term.finish() == 0

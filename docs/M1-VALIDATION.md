@@ -18,3 +18,5 @@
 - R06：可重現的 [Docker smoke](../athena-go/tests/docker_smoke.py) 使用隔離專案與合成資料，驗收兩種 Telnet 編碼、Web、OpenSSH、邀請註冊、發文、站內信及 backup/check；重建後文章、會員、信件與 SSH 主機金鑰保留。原生 ARM64 已通過中間版本；腳本另支援 `--baseline-image` 實際驗證既有 volume 跨映像升級。未執行真實備份、人工畫面驗收或正式部署。最終 SHA 與架構別結果記錄於 MR。
 - #17、#18 為既有問題，仍是獨立待修議題，未混入 M1 純重構。
 - 最終提交的本機與 GitLab CI 證據記錄於對應 issue／MR，避免將重構前或中間 SHA 的結果當成最終驗收。
+
+- 中間 SHA 的一次煙霧測試在 macOS 的 PTY 子程序清理停於 waitpid；程序取樣確認為測試工具的無界等待，隔離容器及 volume 已清理。修正為先關閉 PTY、限時回收／終止子程序，新增忽略 SIGTERM 的合成子程序回歸測試。此失敗不計為通過；最終重跑另記於 MR。

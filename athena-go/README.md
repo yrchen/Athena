@@ -108,6 +108,7 @@ test -z "$(gofmt -l cmd internal)"
 在具 Docker Compose、Python 3（POSIX PTY）及 OpenSSH client 的環境執行：
 
 ```sh
+python3 -m unittest discover -s tests -p 'test_smoke_terminal.py'
 python3 tests/docker_smoke.py
 ```
 
