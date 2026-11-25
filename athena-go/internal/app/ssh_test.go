@@ -279,3 +279,39 @@ func TestSSHRoleManagementCommands(t *testing.T) {
 	admin.through("已更新站務角色。")
 	admin.through("> ")
 }
+
+func TestSSHReactionCommands(t *testing.T) {
+	ctx := t.Context()
+	c, err := openStation(ctx, "", nil, t.Logf)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	op, err := c.Bootstrap(ctx, "operator", "synthetic administrator password")
+	if err != nil {
+		t.Fatal(err)
+	}
+	member := addTestMember(t, c, op, "reader")
+	id, err := c.CreateBoard(ctx, op, "合成看板", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = c.Post(ctx, member, id, 0, "合成文章", "原文")
+	if err != nil {
+		t.Fatal(err)
+	}
+	client, err := testSSH(t, c)("reader", ssh.Password("synthetic member password"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer client.Close()
+	term := openTestConsole(t, client)
+	term.send("push 1")
+	term.through("推文: ")
+	term.send("合成推文")
+	term.through("已新增推文。")
+	term.through("> ")
+	term.send("reactions 1")
+	term.through("推 reader: 合成推文")
+	term.through("> ")
+}

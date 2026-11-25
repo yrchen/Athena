@@ -84,7 +84,7 @@ func migrateCatalog(ctx context.Context, db *sql.DB, demo fs.FS, report func(str
 	if err := tx.QueryRowContext(ctx, "PRAGMA user_version").Scan(&version); err != nil {
 		return err
 	}
-	migrations := []string{createCatalogSchema, accountSchema, boardSchema, legacySchema, mailSchema, boardMetadataSchema, roleSchema}
+	migrations := []string{createCatalogSchema, accountSchema, boardSchema, legacySchema, mailSchema, boardMetadataSchema, roleSchema, reactionSchema}
 	if version < 0 || version > len(migrations) {
 		return fmt.Errorf("此程式不支援資料庫版本 %d", version)
 	}
@@ -180,10 +180,10 @@ ORDER BY legacy_articles.position IS NULL, legacy_articles.position, articles.id
 func (reader catalogReader) Article(ctx context.Context, id int64) (article.Article, error) {
 	var article article.Article
 	err := reader.db.QueryRowContext(ctx, `
-SELECT articles.board_id, articles.title, articles.body, articles.author_name, articles.created_at
+SELECT articles.id, articles.reply_to, articles.board_id, articles.title, articles.body, articles.author_name, articles.created_at
 FROM articles JOIN boards ON boards.id = articles.board_id
 WHERE articles.id = ? AND `+readableArticle, reader.arguments(id)...).
-		Scan(&article.BoardID, &article.Title, &article.Body, &article.Author, &article.CreatedAt)
+		Scan(&article.ID, &article.ReplyTo, &article.BoardID, &article.Title, &article.Body, &article.Author, &article.CreatedAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		err = board.ErrNotFound
 	}

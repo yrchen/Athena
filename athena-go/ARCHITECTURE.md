@@ -38,12 +38,16 @@ flowchart LR
 | Web | [transport/web](internal/transport/web/web.go) 建立公開閱讀路由與 HTML 模板，只接受訪客 Reader。 |
 | 終端與編碼 | [terminal](internal/terminal/layout.go)、[encoding](internal/encoding/encoding.go)，不依賴網路、SQL 或 app。 |
 | 領域服務、契約與驗證 | [identity](internal/identity/identity.go)、[board](internal/board/board.go)、[article](internal/article/article.go)、[mail](internal/mail/mail.go)、[administration](internal/administration/moderation.go)。 |
-| 資料庫與交易 | [storage/sqlite](internal/storage/sqlite/store.go) 開啟資料庫、執行 migration 並實作查詢及交易；`PRAGMA user_version` 為 7（R08 角色）。 |
+| 資料庫與交易 | [storage/sqlite](internal/storage/sqlite/store.go) 開啟資料庫、執行 migration 並實作查詢及交易；`PRAGMA user_version` 為 8（R09 推文）。 |
 | 舊站匯入與維運 | [legacy](internal/legacy/legacy.go) 唯讀掃描；[匯入 adapter](internal/storage/sqlite/legacy.go) 寫入內容與來源資訊；[快照與檢查](internal/storage/sqlite/maintenance.go) 使用獨立 SQLite 連線。 |
 
 ## 看板核心模型（R07）
 
 看板永久 ID 與名稱、標題、分類、說明、狀態分開。原看板與文章 ID 不變，既有 URL 仍以永久 ID 尋址。版本 6 migration 補上欄位，既有及新建看板預設名稱為 board-<ID>；board- 前綴保留給系統預設名稱，舊站來源名稱仍由 legacy 映射保存。站務可透過 board 領域服務更新 metadata；分類查詢由相同 Reader 契約提供，維持現有讀取規則。active／archived 目前只記錄狀態，不在 R07 改變公開／會員讀取或內容刪除規則（R10 另行定義生命週期規則）。
+
+## 文章與推文（R09）
+
+文章 ID 與 reply_to 保留既有識別關係；推文獨立記錄文章 ID、作者、推／噓／中立、文字及時間，讀取沿用文章可見性契約。Web 與 Telnet 呈現依後續里程碑擴充。
 
 ## 查詢與權限
 
