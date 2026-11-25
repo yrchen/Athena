@@ -8,6 +8,7 @@ import (
 
 	"athena-go/internal/administration"
 	"athena-go/internal/article"
+	"athena-go/internal/board"
 	"athena-go/internal/identity"
 )
 
@@ -42,7 +43,9 @@ func (c *Catalog) InsertBoard(ctx context.Context, p identity.Principal, title s
 		if err := c.checkSession(ctx, tx, p); err != nil {
 			return err
 		}
-		return tx.QueryRowContext(ctx, "INSERT INTO boards(title,public) VALUES (?,?) RETURNING id", title, public).Scan(&id)
+		var err error
+		id, err = insertBoard(ctx, tx, title, public)
+		return err
 	})
 	return id, err
 }
@@ -148,4 +151,72 @@ ORDER BY log.id`, articleID, p.Staff, p.ID)
 		events = append(events, event)
 	}
 	return events, rows.Err()
+}
+
+const boardMetadataSchema = `
+ALTER TABLE boards ADD COLUMN name TEXT NOT NULL DEFAULT '';
+ALTER TABLE boards ADD COLUMN category TEXT NOT NULL DEFAULT '';
+ALTER TABLE boards ADD COLUMN description TEXT NOT NULL DEFAULT '';
+ALTER TABLE boards ADD COLUMN status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active','archived'));
+UPDATE boards SET name = 'board-' || id;
+CREATE UNIQUE INDEX boards_name ON boards(name);
+CREATE INDEX boards_category ON boards(category,id);
+`
+
+func insertBoard(ctx context.Context, tx *sql.Tx, title string, public bool) (int64, error) {
+	var id int64
+	if err := tx.QueryRowContext(ctx, "INSERT INTO boards(title,public) VALUES (?,?) RETURNING id", title, public).Scan(&id); err != nil {
+		return 0, err
+	}
+	_, err := tx.ExecContext(ctx, "UPDATE boards SET name = ? WHERE id = ?", board.DefaultName(id), id)
+	return id, err
+}
+
+func (c *Catalog) SaveMetadata(ctx context.Context, p identity.Principal, id int64, m board.Metadata) error {
+	if !p.Staff {
+		return identity.ErrDenied
+	}
+	return c.write(ctx, func(tx *sql.Tx) error {
+		if err := c.checkSession(ctx, tx, p); err != nil {
+			return err
+		}
+		result, err := tx.ExecContext(ctx, "UPDATE boards SET name=?,title=?,category=?,description=?,status=? WHERE id=?", m.Name, m.Title, m.Category, m.Description, m.Status, id)
+		if err != nil {
+			return err
+		}
+		count, err := result.RowsAffected()
+		if err != nil {
+			return err
+		}
+		if count == 0 {
+			return board.ErrNotFound
+		}
+		return nil
+	})
+}
+
+func (reader catalogReader) BoardDetails(ctx context.Context, id int64) (board.Metadata, error) {
+	var m board.Metadata
+	err := reader.db.QueryRowContext(ctx, "SELECT id,name,title,category,description,status FROM boards WHERE id = ? AND "+readableBoard, id, sql.Named("member", reader.access)).Scan(&m.ID, &m.Name, &m.Title, &m.Category, &m.Description, &m.Status)
+	if errors.Is(err, sql.ErrNoRows) {
+		err = board.ErrNotFound
+	}
+	return m, err
+}
+
+func (reader catalogReader) BoardsByCategory(ctx context.Context, category string) ([]board.Metadata, error) {
+	rows, err := reader.db.QueryContext(ctx, "SELECT id,name,title,category,description,status FROM boards WHERE category = ? AND "+readableBoard+" ORDER BY id", category, sql.Named("member", reader.access))
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []board.Metadata
+	for rows.Next() {
+		var m board.Metadata
+		if err := rows.Scan(&m.ID, &m.Name, &m.Title, &m.Category, &m.Description, &m.Status); err != nil {
+			return nil, err
+		}
+		items = append(items, m)
+	}
+	return items, rows.Err()
 }

@@ -84,7 +84,7 @@ func migrateCatalog(ctx context.Context, db *sql.DB, demo fs.FS, report func(str
 	if err := tx.QueryRowContext(ctx, "PRAGMA user_version").Scan(&version); err != nil {
 		return err
 	}
-	migrations := []string{createCatalogSchema, accountSchema, boardSchema, legacySchema, mailSchema}
+	migrations := []string{createCatalogSchema, accountSchema, boardSchema, legacySchema, mailSchema, boardMetadataSchema}
 	if version < 0 || version > len(migrations) {
 		return fmt.Errorf("此程式不支援資料庫版本 %d", version)
 	}
@@ -110,11 +110,7 @@ func seedCatalog(ctx context.Context, tx *sql.Tx, demo fs.FS, report func(string
 		return err
 	}
 	for _, board := range boards {
-		result, err := tx.ExecContext(ctx, "INSERT INTO boards(title, public) VALUES (?, ?)", board.title, board.public)
-		if err != nil {
-			return err
-		}
-		id, err := result.LastInsertId()
+		id, err := insertBoard(ctx, tx, board.title, board.public)
 		if err != nil {
 			return err
 		}
