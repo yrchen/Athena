@@ -44,3 +44,11 @@ func TestDecimalExtendedColorsContinueAcrossLines(t *testing.T) {
 		t.Fatalf("色彩 %q，預期 %q", got, want)
 	}
 }
+
+func TestVariableWidthKeepsWideCharactersAndStyle(t *testing.T) {
+	got := termutil.ArticleLinesWidth("\x1b[33m甲乙A丙\x1b[0m", 5)
+	want := []string{"\x1b[33m甲乙A", "\x1b[33m丙\x1b[0m"}
+	if !slices.Equal(got, want) {
+		t.Fatalf("雙欄字元：%q，預期 %q", got, want)
+	}
+}

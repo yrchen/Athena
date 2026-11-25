@@ -103,6 +103,11 @@ func TestGuestReadsBig5Article(t *testing.T) {
 			exchange("\xff\xfd\x00"+mode.input, "請輸入訪客帳號 guest：")
 			output := exchange("guest\r\n", "Q 離站")
 			requireText(output, "站務公告")
+			// Normal NAWS size negotiation followed by a navigation key.
+			narrow := "\xff\xfa\x1f\x00\x32\x00\x0e\xff\xf0"
+			requireText(exchange(narrow+"\x1b[B", "Q 離站"), "↑↓ Enter ←")
+			wide := "\xff\xfa\x1f\x00\x50\x00\x18\xff\xf0"
+			requireText(exchange(wide+"\x1b[A", "Q 離站"), "上下鍵選擇")
 			requireText(exchange("c", "Q 離站"), "未分類")
 			requireText(exchange("\x1b[B", "Q 離站"), "> 未分類")
 			requireText(exchange("\r\n", "C 分類"), "站務公告")
