@@ -231,7 +231,7 @@ func consoleCommand(ctx context.Context, c Backend, p identity.Principal, term *
 	reader := c.MemberReader(p)
 	switch {
 	case len(args) == 1 && args[0] == "help":
-		return term.print("boards 看板｜list 看板編號｜read 文章編號｜quit 離站\ninvite 邀請｜reset-code 帳號\npost 看板編號｜reply 文章編號｜push／boo／comment 文章編號｜reactions 文章編號｜hide／restore／audit 文章編號\nmkboard public／members｜moderator／unmoderator 看板編號 帳號\nstaff 帳號 on／off\ninbox 收件匣｜mail 信件編號｜send 帳號\n")
+		return term.print("boards 看板｜list 看板編號｜read 文章編號｜quit 離站\ninvite 邀請｜reset-code 帳號\npost 看板編號｜reply 文章編號｜push／boo／comment 文章編號｜reactions 文章編號｜hide／restore／delete／undelete／audit 文章編號\nmkboard public／members｜moderator／unmoderator 看板編號 帳號\nstaff 帳號 on／off\ninbox 收件匣｜mail 信件編號｜send 帳號\n")
 	case len(args) == 1 && args[0] == "boards":
 		items, err := reader.Boards(ctx)
 		return printEntries(term, items, err)

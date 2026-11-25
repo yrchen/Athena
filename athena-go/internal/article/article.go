@@ -18,6 +18,7 @@ type Entry struct {
 type Article struct {
 	ID        int64
 	ReplyTo   *int64
+	Deleted   bool
 	BoardID   int64
 	Title     string
 	Body      string

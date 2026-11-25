@@ -9,11 +9,13 @@ import (
 
 type ModerationEvent struct {
 	Actor  string
+	Action string
 	Hidden bool
 	Reason string
 	At     int64
 }
 type Moderation interface {
+	DeleteArticle(context.Context, identity.Principal, int64, bool, string) error
 	Moderate(context.Context, identity.Principal, int64, bool, string) error
 	ModerationLog(context.Context, identity.Principal, int64) ([]ModerationEvent, error)
 }
@@ -26,6 +28,7 @@ func validateReason(reason string) error {
 }
 
 type Repository interface {
+	SetDeletion(context.Context, identity.Principal, int64, bool, string) error
 	SetModeration(context.Context, identity.Principal, int64, bool, string) error
 	ModerationLog(context.Context, identity.Principal, int64) ([]ModerationEvent, error)
 }
@@ -37,6 +40,12 @@ func (s Service) Moderate(ctx context.Context, p identity.Principal, id int64, h
 		return err
 	}
 	return s.store.SetModeration(ctx, p, id, hidden, reason)
+}
+func (s Service) DeleteArticle(ctx context.Context, p identity.Principal, id int64, deleted bool, reason string) error {
+	if err := validateReason(reason); err != nil {
+		return err
+	}
+	return s.store.SetDeletion(ctx, p, id, deleted, reason)
 }
 func (s Service) ModerationLog(ctx context.Context, p identity.Principal, id int64) ([]ModerationEvent, error) {
 	return s.store.ModerationLog(ctx, p, id)

@@ -88,7 +88,7 @@ func (c *Catalog) AppendArticle(ctx context.Context, p identity.Principal, board
 			err = tx.QueryRowContext(ctx, "SELECT id FROM boards WHERE id = ?", boardID).Scan(&boardID)
 		} else {
 			err = tx.QueryRowContext(ctx, `
-SELECT board_id, title FROM articles WHERE id = ? AND reply_to IS NULL AND hidden = 0`, replyTo).Scan(&boardID, &title)
+SELECT board_id, title FROM articles WHERE id = ? AND reply_to IS NULL AND hidden = 0 AND deleted = 0`, replyTo).Scan(&boardID, &title)
 			title = article.ReplyTitle(title)
 			parent = sql.NullInt64{Int64: replyTo, Valid: true}
 		}
@@ -125,7 +125,7 @@ WHERE articles.id = ? AND board_moderators.account_id = ?`, articleID, p.ID).Sca
 			return err
 		}
 		_, err = tx.ExecContext(ctx, `
-INSERT INTO moderation_log(article_id,actor_id,hidden,reason,at) VALUES (?,?,?,?,?)`, articleID, p.ID, hidden, reason, time.Now().Unix())
+INSERT INTO moderation_log(article_id,actor_id,hidden,reason,at,action) VALUES (?,?,?,?,?,?)`, articleID, p.ID, hidden, reason, time.Now().Unix(), moderationAction(hidden))
 		return err
 	})
 }
@@ -135,7 +135,7 @@ func (c *Catalog) ModerationLog(ctx context.Context, p identity.Principal, artic
 		return nil, err
 	}
 	rows, err := c.db.QueryContext(ctx, `
-SELECT accounts.name, log.hidden, log.reason, log.at
+SELECT accounts.name, log.hidden, log.reason, log.at, log.action
 FROM moderation_log log JOIN articles ON articles.id = log.article_id
 JOIN accounts ON accounts.id = log.actor_id
 WHERE log.article_id = ? AND (? OR EXISTS (
@@ -149,7 +149,7 @@ ORDER BY log.id`, articleID, p.Staff, p.ID)
 	var events []administration.ModerationEvent
 	for rows.Next() {
 		var event administration.ModerationEvent
-		if err := rows.Scan(&event.Actor, &event.Hidden, &event.Reason, &event.At); err != nil {
+		if err := rows.Scan(&event.Actor, &event.Hidden, &event.Reason, &event.At, &event.Action); err != nil {
 			return nil, err
 		}
 		events = append(events, event)
