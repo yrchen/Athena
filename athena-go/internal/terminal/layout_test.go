@@ -28,3 +28,11 @@ func TestCurrentStyleContinuesAcrossLines(t *testing.T) {
 		t.Fatalf("樣式 %q，預期 %q", got, want)
 	}
 }
+
+func TestAdditionalStyleContinuesAcrossLines(t *testing.T) {
+	got := termutil.ArticleLines("\x1b[11;51;53m甲\n乙\x1b[10;54;55m\n丙")
+	want := []string{"\x1b[11;51;53m甲", "\x1b[11;51;53m乙\x1b[10;54;55m", "丙"}
+	if !slices.Equal(got, want) {
+		t.Fatalf("樣式 %q，預期 %q", got, want)
+	}
+}

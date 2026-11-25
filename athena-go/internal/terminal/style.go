@@ -6,7 +6,7 @@ import (
 )
 
 // styleState retains only the current supported SGR attributes, not their history.
-type styleState [12]string
+type styleState [18]string
 
 func (s *styleState) apply(sequence string) {
 	params := strings.Split(sequence[2:len(sequence)-1], ";")
@@ -28,6 +28,34 @@ func (s *styleState) apply(sequence string) {
 			s[n-1] = code
 		case n >= 1 && n <= 9:
 			s[n-1] = code
+		case n >= 10 && n <= 19:
+			if n == 10 {
+				s[12] = ""
+			} else {
+				s[12] = code
+			}
+		case n == 20:
+			s[2] = code
+		case n == 26:
+			s[13] = code
+		case n == 50:
+			s[13] = ""
+		case n == 51 || n == 52:
+			s[14] = code
+		case n == 54:
+			s[14] = ""
+		case n == 53:
+			s[15] = code
+		case n == 55:
+			s[15] = ""
+		case n >= 60 && n <= 64:
+			s[16] = code
+		case n == 65:
+			s[16] = ""
+		case n == 73 || n == 74:
+			s[17] = code
+		case n == 75:
+			s[17] = ""
 		case n == 21:
 			s[3] = code
 		case n == 22:
