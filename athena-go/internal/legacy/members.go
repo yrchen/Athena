@@ -15,6 +15,10 @@ type MemberReport struct {
 	Unchanged int `json:"unchanged"`
 }
 
+type PrivateImporter interface {
+	ImportLegacyPrivate(context.Context, string, io.Reader) (MemberReport, error)
+}
+
 type MemberImporter interface {
 	ImportLegacyMembers(context.Context, io.Reader) (MemberReport, error)
 }

@@ -38,3 +38,29 @@ go run ./cmd/athena -db /path/to/station.sqlite import-members /path/to/member-m
 ```
 
 輸出僅含新增及未變更數量。任何格式或身分衝突使整批資料回復；相同對照可重複執行，不會重設已啟用帳號。匯入會員一律無站務或系統管理員權限，亦無有效密碼；管理者透過既有帳號重設流程核對本人並交付一次性重設碼，完成後才可登入。舊站公開文章署名不會因此變更。對照表不是舊站二進位會員檔的通用解析器，真實資料來源版型、身分確認及轉移須個別授權與驗收。
+
+## 私信與個人設定（R24）
+
+各資料類型單獨確認授權與來源版型，由管理者準備 UTF-8 CSV；目前不直接解析舊站私人目錄。先完成來源會員對照，最愛看板另須完成授權公開看板匯入。停站、備份後分別執行（範例均為合成資料）：
+
+```csv
+source_id,sender_id,recipient_id,subject,body,sent_at
+1,42,43,synthetic subject,synthetic body,1700000000
+```
+
+```sh
+./athena -db ./athena.sqlite import-private mail /protected/mail.csv
+```
+
+私信來源 ID 必須唯一且為正整數；寄件者及收件者使用來源會員 ID，時間使用正整數 Unix 秒數。標題及內文依新版長度與 UTF-8 規則驗證。重跑相同私信不新增副本，來源變動或無對照時拒絕整批。匯入不授予額外閱讀權限。
+
+```csv
+member_id,board_name
+42,Public
+```
+
+```sh
+./athena -db ./athena.sqlite import-private favorites /protected/favorites.csv
+```
+
+最愛看板須有已匯入的公開看板對照。重跑不恢復會員自行移除的最愛。兩類資料皆整批交易，報告只有新增與未變更數量；確認總數及抽樣結果後才恢復服務。對照表應獨立保護，不納入版本控制。其他歷史功能（個人精華收藏、閱讀進度、舊站個人檔案與其他未對照設定）另行確認格式及優先級，不在本次匯入範圍。真實資料尚未驗證。
