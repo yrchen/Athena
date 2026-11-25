@@ -12,6 +12,7 @@ import (
 	"athena-go/internal/archive"
 	"athena-go/internal/article"
 	"athena-go/internal/board"
+	"athena-go/internal/communication"
 	"athena-go/internal/identity"
 	"athena-go/internal/mail"
 	"athena-go/internal/reading"
@@ -30,6 +31,7 @@ type MemberBackend interface {
 	CheckSession(context.Context, identity.Principal) error
 	Open(identity.Principal, time.Time) func()
 	OnlineMembers(context.Context, identity.Principal) ([]string, error)
+	communication.Messenger
 }
 
 type memberContextKey struct{}
@@ -154,6 +156,7 @@ func MemberHandler(backend MemberBackend, secure bool) http.Handler {
 		}
 		showPage(w, r, webPage{Title: "在線會員", Online: true, OnlineNames: names})
 	}))
+	registerCommunication(routes, backend)
 	registerWriting(routes, backend)
 	registerReading(routes, backend)
 	registerManagement(routes, backend)

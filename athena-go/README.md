@@ -149,3 +149,9 @@ python3 tests/docker_smoke.py
 此測試使用獨立映像名稱、Compose 專案及臨時資料卷；以合成帳號與文章驗收空站、Big5/UTF-8 Telnet、Web、SSH 註冊與發文、站內信、備份及容器重建後的 SQLite 資料與主機金鑰。測試只清理自己的容器與資料卷，不會停止或重用展示服務。
 
 [第一版的範圍與決策](../docs/adr/0001-go-telnet-first-milestone.md)
+
+### 即時通訊（R26）
+
+會員使用 Web 頁首「即時通訊」，或 SSH 指令 `waterball 帳號 訊息`、`talk 帳號 訊息`、`room join`／`room leave`、`chat 訊息`、`messages`。Web 按「接收新訊息」、SSH 輸入 `messages` 取得待收訊息，接收後移除該批訊息；目前採主動接收而非伺服器推播。水球與私談需對方在線，聊天室須先加入。訊息限 120 字，每位會員最多暫存 100 則；佇列滿時拒絕寄送。站務可用 `mute 帳號 on/off` 或 Web 通訊管理禁言／解除禁言。
+
+即時訊息不寫入 SQLite 或站內信。會員多重連線共享待收訊息及聊天室狀態；完全離線後再次登入不延續舊訊息或聊天室參與。禁言為程序內管理狀態，重啟清空。Telnet 不提供即時通訊。

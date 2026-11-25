@@ -12,6 +12,7 @@ import (
 type session struct {
 	principal identity.Principal
 	expires   time.Time
+	epoch     uint64
 }
 
 // Tracker keeps process-local authenticated session lifetimes.
@@ -27,25 +28,38 @@ func (t *Tracker) Open(p identity.Principal, expires time.Time) func() {
 	t.mu.Lock()
 	t.next++
 	id := t.next
-	t.sessions[id] = session{p, expires}
+	epoch := id
+	now := time.Now()
+	for _, s := range t.sessions {
+		if s.principal.ID == p.ID && s.principal.Generation == p.Generation && now.Before(s.expires) {
+			epoch = s.epoch
+			break
+		}
+	}
+	t.sessions[id] = session{p, expires, epoch}
 	t.mu.Unlock()
 	return func() { t.mu.Lock(); defer t.mu.Unlock(); delete(t.sessions, id) }
 }
 
-func (t *Tracker) Online(now time.Time) []identity.Principal {
+type OnlinePeriod struct {
+	identity.Principal
+	Epoch uint64
+}
+
+func (t *Tracker) Periods(now time.Time) []OnlinePeriod {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	members := map[int64]identity.Principal{}
+	members := map[int64]OnlinePeriod{}
 	for id, s := range t.sessions {
 		if !now.Before(s.expires) {
 			delete(t.sessions, id)
 			continue
 		}
 		if p, ok := members[s.principal.ID]; !ok || p.Generation < s.principal.Generation {
-			members[s.principal.ID] = s.principal
+			members[s.principal.ID] = OnlinePeriod{s.principal, s.epoch}
 		}
 	}
-	out := make([]identity.Principal, 0, len(members))
+	out := make([]OnlinePeriod, 0, len(members))
 	for _, p := range members {
 		out = append(out, p)
 	}
@@ -65,4 +79,13 @@ func (t *Tracker) OnlineMembers(ctx context.Context, viewer identity.Principal, 
 		}
 	}
 	return names, nil
+}
+
+func (t *Tracker) Online(now time.Time) []identity.Principal {
+	periods := t.Periods(now)
+	out := make([]identity.Principal, 0, len(periods))
+	for _, p := range periods {
+		out = append(out, p.Principal)
+	}
+	return out
 }
