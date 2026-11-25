@@ -2,6 +2,7 @@ package browse
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"testing"
 
@@ -116,5 +117,30 @@ func TestResizeRoundTripPreservesSourceAnchor(t *testing.T) {
 	}
 	if s.page != 2 {
 		t.Fatalf("回到原尺寸的頁碼：%d", s.page)
+	}
+}
+
+func TestSearchInputLimit(t *testing.T) {
+	input := strings.NewReader(strings.Repeat("a", 121) + "\n")
+	s := session{readByte: input.ReadByte, write: func(string) error { return nil }}
+	if _, err := s.readSearchLine(); !errors.Is(err, board.ErrInvalidSearch) {
+		t.Fatalf("oversized input: %v", err)
+	}
+}
+
+func TestSearchFooterFitsSmallTerminal(t *testing.T) {
+	s := session{level: 4, size: termutil.Size{Columns: 40, Rows: 10}, searchNumber: 2, searchNext: true, quitLabel: "Q 返回指令"}
+	for i := 0; i < 20; i++ {
+		s.searchResults = append(s.searchResults, article.Entry{Title: "合成搜尋結果"})
+	}
+	screen := s.screen()
+	lines := strings.Split(screen, "\n")
+	footer := lines[len(lines)-1]
+	columns := 0
+	for _, r := range footer {
+		columns += termutil.RuneColumns(r)
+	}
+	if columns > 40 || len(lines) > 10 {
+		t.Fatalf("%d columns %d rows: %q", columns, len(lines), footer)
 	}
 }

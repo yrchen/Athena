@@ -283,7 +283,7 @@ func consoleCommand(ctx context.Context, c Backend, p identity.Principal, term *
 				return b, nil
 			}
 		}
-		if err := browse.Run(ctx, reader, term.print, func() (termutil.Key, error) { return termutil.ReadKey(readByte) }, false, "會員看板", "Q 返回指令", term.size.Get, func(string, ...any) {}); err != nil {
+		if err := browse.Run(ctx, reader, term.print, readByte, false, "會員看板", "Q 返回指令", term.size.Get, func(string, ...any) {}); err != nil {
 			return err
 		}
 		return term.print("\n")

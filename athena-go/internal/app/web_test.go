@@ -4,10 +4,13 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
+	"time"
 
 	"athena-go/internal/article"
+	"athena-go/internal/board"
 	"athena-go/internal/transport/web"
 )
 
@@ -237,5 +240,101 @@ func TestWebBoundedPagination(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestWebSharedSearch(t *testing.T) {
+	ctx := t.Context()
+	c, err := openStation(ctx, "", nil, t.Logf)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	op, err := c.Bootstrap(ctx, "operator", "synthetic administrator password")
+	if err != nil {
+		t.Fatal(err)
+	}
+	id, err := c.CreateBoard(ctx, op, "繁中討論", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	post, err := c.Post(ctx, op, id, 0, "春日合成標題", "海邊合成內文")
+	if err != nil {
+		t.Fatal(err)
+	}
+	entry, err := c.GuestReader().Article(ctx, post)
+	if err != nil {
+		t.Fatal(err)
+	}
+	day := time.Unix(*entry.CreatedAt, 0).UTC().Format("2006-01-02")
+	handler := web.Handler(c.GuestReader())
+	for _, tc := range []struct{ field, q, expected string }{{"board", "繁中", "繁中討論"}, {"board", "board-1", "繁中討論"}, {"title", "春日", "春日合成標題"}, {"author", "operator", "春日合成標題"}, {"body", "海邊", "春日合成標題"}, {"date", day, "春日合成標題"}, {"body", "找不到", "目前沒有項目"}} {
+		t.Run(tc.field+tc.q, func(t *testing.T) {
+			w := httptest.NewRecorder()
+			path := "/search?" + url.Values{"field": {tc.field}, "q": {tc.q}}.Encode()
+			handler.ServeHTTP(w, httptest.NewRequest(http.MethodGet, path, nil))
+			if w.Code != 200 || !strings.Contains(w.Body.String(), tc.expected) {
+				t.Fatalf("HTTP %d: expected %q", w.Code, tc.expected)
+			}
+		})
+	}
+}
+
+func TestSharedSearchPages(t *testing.T) {
+	ctx := t.Context()
+	c, err := openStation(ctx, "", nil, t.Logf)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	op, err := c.Bootstrap(ctx, "operator", "synthetic administrator password")
+	if err != nil {
+		t.Fatal(err)
+	}
+	public, err := c.CreateBoard(ctx, op, "公開討論", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	members, err := c.CreateBoard(ctx, op, "會員討論", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := 1; i <= 21; i++ {
+		if _, err := c.Post(ctx, op, public, 0, fmt.Sprintf("合成公開%02d", i), "合成關鍵字"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := c.Post(ctx, op, members, 0, "合成會員文章", "合成關鍵字"); err != nil {
+		t.Fatal(err)
+	}
+	search := board.Search{Field: "body", Query: "合成關鍵字"}
+	for _, tc := range []struct {
+		reader board.Reader
+		want   int
+	}{{c.GuestReader(), 1}, {c.MemberReader(op), 2}} {
+		first, err := tc.reader.SearchPage(ctx, search, 1)
+		if err != nil || len(first.Entries) != 20 || !first.HasNext {
+			t.Fatalf("first: %+v %v", first, err)
+		}
+		second, err := tc.reader.SearchPage(ctx, search, 2)
+		if err != nil || len(second.Entries) != tc.want || second.HasNext {
+			t.Fatalf("second: %+v %v", second, err)
+		}
+		if second.Entries[0].Title != "合成公開21" {
+			t.Fatalf("order: %+v", second)
+		}
+	}
+	handler := web.Handler(c.GuestReader())
+	q := url.Values{"field": {"body"}, "q": {"合成關鍵字"}}
+	w := httptest.NewRecorder()
+	handler.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/search?"+q.Encode(), nil))
+	if w.Code != 200 || !strings.Contains(w.Body.String(), "下一頁") {
+		t.Fatalf("first page %d", w.Code)
+	}
+	q.Set("page", "2")
+	w = httptest.NewRecorder()
+	handler.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/search?"+q.Encode(), nil))
+	if w.Code != 200 || !strings.Contains(w.Body.String(), "合成公開21") || !strings.Contains(w.Body.String(), "上一頁") {
+		t.Fatalf("second page %d", w.Code)
 	}
 }
