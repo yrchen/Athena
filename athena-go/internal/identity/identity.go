@@ -36,7 +36,7 @@ type Accounts interface {
 	Redeem(context.Context, bool, string, string, string, time.Time) (Principal, error)
 }
 
-func validAccountName(name string) bool {
+func ValidAccountName(name string) bool {
 	return accountName.MatchString(name) && name != "guest" && name != "register" && name != "reset"
 }
 
@@ -62,7 +62,7 @@ type Service struct{ store Repository }
 func New(store Repository) Service { return Service{store: store} }
 
 func (s Service) Bootstrap(ctx context.Context, name, password string) (Principal, error) {
-	if !validAccountName(name) {
+	if !ValidAccountName(name) {
 		return Principal{}, ErrCredentials
 	}
 	hash, err := passwordHash(password)
@@ -73,7 +73,7 @@ func (s Service) Bootstrap(ctx context.Context, name, password string) (Principa
 }
 
 func (s Service) Authenticate(ctx context.Context, name, password string) (Principal, error) {
-	if !validAccountName(name) || len(password) > 72 {
+	if !ValidAccountName(name) || len(password) > 72 {
 		return Principal{}, ErrCredentials
 	}
 	p, hash, err := s.store.Credentials(ctx, name)
@@ -108,7 +108,7 @@ func (s Service) IssueCode(ctx context.Context, p Principal, account string, now
 }
 
 func (s Service) Redeem(ctx context.Context, reset bool, name, password, code string, now time.Time) (Principal, error) {
-	if !validAccountName(name) || len(code) != 64 {
+	if !ValidAccountName(name) || len(code) != 64 {
 		return Principal{}, ErrCredentials
 	}
 	code = strings.ToLower(code)
@@ -127,7 +127,7 @@ func (s Service) SetStaff(ctx context.Context, p Principal, name string, enabled
 	if !p.SystemAdmin {
 		return ErrDenied
 	}
-	if !validAccountName(name) {
+	if !ValidAccountName(name) {
 		return ErrCredentials
 	}
 	return s.store.ChangeStaff(ctx, p, name, enabled)

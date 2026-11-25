@@ -52,7 +52,7 @@ PRAGMA user_version = 6;`)
 		t.Fatalf("既有板主：%d, %v", assigned, err)
 	}
 	var version int
-	if err := c.db.QueryRowContext(ctx, "PRAGMA user_version").Scan(&version); err != nil || version != 12 {
+	if err := c.db.QueryRowContext(ctx, "PRAGMA user_version").Scan(&version); err != nil || version != 13 {
 		t.Fatalf("migration 版本：%d, %v", version, err)
 	}
 }

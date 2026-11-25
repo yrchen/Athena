@@ -35,6 +35,7 @@ type station struct {
 	reading.Library
 	archiveManager
 	legacy.Importer
+	legacy.MemberImporter
 	io.Closer
 }
 
@@ -53,6 +54,7 @@ func openStation(ctx context.Context, file string, demo fs.FS, report func(strin
 		Library:           store,
 		archiveManager:    store,
 		Importer:          store,
+		MemberImporter:    store,
 		Closer:            store,
 	}, nil
 }

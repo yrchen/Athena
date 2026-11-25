@@ -46,7 +46,7 @@ func (c *Catalog) Credentials(ctx context.Context, name string) (identity.Princi
 	var p identity.Principal
 	var hash []byte
 	err := c.db.QueryRowContext(ctx, `
-SELECT id,generation,name,staff,system_admin,password_hash FROM accounts WHERE name = ?`, name).
+SELECT id,generation,name,staff,system_admin,password_hash FROM accounts WHERE name = ? AND pending_reset = 0`, name).
 		Scan(&p.ID, &p.Generation, &p.Name, &p.Staff, &p.SystemAdmin, &hash)
 	return p, hash, err
 }
@@ -54,7 +54,7 @@ SELECT id,generation,name,staff,system_admin,password_hash FROM accounts WHERE n
 func (c *Catalog) checkSession(ctx context.Context, q rowQuery, p identity.Principal) error {
 	var one int
 	err := q.QueryRowContext(ctx, `
-SELECT 1 FROM accounts WHERE id = ? AND generation = ? AND staff = ? AND system_admin = ?`, p.ID, p.Generation, p.Staff, p.SystemAdmin).Scan(&one)
+SELECT 1 FROM accounts WHERE id = ? AND generation = ? AND staff = ? AND system_admin = ? AND pending_reset = 0`, p.ID, p.Generation, p.Staff, p.SystemAdmin).Scan(&one)
 	if errors.Is(err, sql.ErrNoRows) {
 		return identity.ErrSessionExpired
 	}
@@ -103,7 +103,7 @@ DELETE FROM account_codes WHERE digest = ? AND expires_at > ? RETURNING account_
 		}
 		if reset {
 			return tx.QueryRowContext(ctx, `
-UPDATE accounts SET password_hash = ?, generation = generation + 1 WHERE id = ? AND name = ?
+UPDATE accounts SET password_hash = ?, pending_reset = 0, generation = generation + 1 WHERE id = ? AND name = ?
 RETURNING id,generation,name,staff,system_admin`, hash, target.Int64, name).Scan(&p.ID, &p.Generation, &p.Name, &p.Staff, &p.SystemAdmin)
 		}
 		return tx.QueryRowContext(ctx, `
