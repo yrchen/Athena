@@ -215,6 +215,7 @@ func TestWebBoundedPagination(t *testing.T) {
 		{"/articles/41", 200, []string{"合成文章41"}, nil},
 		{"/?page=0", 400, nil, nil},
 		{"/?page=abc", 400, nil, nil},
+		{"/?page=%ZZ", 400, nil, nil},
 		{"/?page=9223372036854775807", 400, nil, nil},
 		{"/?page=2&page=3", 400, nil, nil},
 	} {

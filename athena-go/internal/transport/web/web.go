@@ -6,6 +6,7 @@ import (
 	"errors"
 	"html/template"
 	"net/http"
+	"net/url"
 	"strconv"
 
 	contentpkg "athena-go/internal/article"
@@ -117,7 +118,12 @@ func Handler(reader board.Reader) http.Handler {
 }
 
 func pageNumber(w http.ResponseWriter, r *http.Request) (int64, bool) {
-	values, exists := r.URL.Query()["page"]
+	query, err := url.ParseQuery(r.URL.RawQuery)
+	if err != nil {
+		http.Error(w, "頁碼不合法", http.StatusBadRequest)
+		return 0, false
+	}
+	values, exists := query["page"]
 	if !exists {
 		return 1, true
 	}
