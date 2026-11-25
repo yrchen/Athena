@@ -8,6 +8,7 @@ import (
 	"sync"
 	"time"
 
+	"athena-go/internal/administration"
 	"athena-go/internal/article"
 	"athena-go/internal/board"
 	"athena-go/internal/identity"
@@ -16,6 +17,9 @@ import (
 )
 
 type MemberBackend interface {
+	administration.Moderation
+	board.Manager
+	SetStaff(context.Context, identity.Principal, string, bool) error
 	article.Writer
 	mail.Mailbox
 	reading.Library
@@ -26,9 +30,10 @@ type MemberBackend interface {
 
 type memberContextKey struct{}
 type memberContext struct {
-	principal identity.Principal
-	reader    board.Reader
-	library   reading.Library
+	principal  identity.Principal
+	reader     board.Reader
+	library    reading.Library
+	moderation administration.Moderation
 }
 
 type loginSession struct {
@@ -120,6 +125,7 @@ func MemberHandler(backend MemberBackend, secure bool) http.Handler {
 	})
 	registerWriting(routes, backend)
 	registerReading(routes, backend)
+	registerManagement(routes, backend)
 	protected := http.NewCrossOriginProtection().Handler(routes)
 	return withHeaders(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		state := memberContext{}
@@ -128,6 +134,7 @@ func MemberHandler(backend MemberBackend, secure bool) http.Handler {
 				state.principal = entry.principal
 				state.reader = backend.MemberReader(entry.principal)
 				state.library = backend
+				state.moderation = backend
 			} else {
 				store.remove(cookie.Value)
 				http.SetCookie(w, memberCookie("", secure, -1))
