@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"athena-go/internal/board"
 	"athena-go/internal/transport/ssh"
 
 	"golang.org/x/crypto/ssh"
@@ -314,4 +315,60 @@ func TestSSHReactionCommands(t *testing.T) {
 	term.send("reactions 1")
 	term.through("推 reader: 合成推文")
 	term.through("> ")
+}
+
+func TestSSHSharedBrowseCategory(t *testing.T) {
+	ctx := t.Context()
+	c, err := openStation(ctx, "", nil, t.Logf)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	op, err := c.Bootstrap(ctx, "operator", "synthetic administrator password")
+	if err != nil {
+		t.Fatal(err)
+	}
+	member := addTestMember(t, c, op, "reader")
+	id, err := c.CreateBoard(ctx, op, "合成看板", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := c.UpdateMetadata(ctx, op, id, board.Metadata{Name: "Discussion", Title: "合成看板", Category: "合成分類", Status: board.Active}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.Post(ctx, member, id, 0, "合成主文", "合成內文"); err != nil {
+		t.Fatal(err)
+	}
+	client, err := testSSH(t, c)("reader", ssh.Password("synthetic member password"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer client.Close()
+	term := openTestConsole(t, client)
+	term.send("browse")
+	term.through("C 分類")
+	key := func(k string) {
+		t.Helper()
+		if _, err := io.WriteString(term.input, k); err != nil {
+			t.Fatal(err)
+		}
+	}
+	key("c")
+	term.through("合成分類")
+	term.through("Q 返回指令")
+	key("\x1b[B")
+	term.through("Q 返回指令")
+	key("\r")
+	term.through("合成看板")
+	term.through("C 分類")
+	key("\r")
+	term.through("合成主文")
+	term.through("Q 返回指令")
+	key("\r")
+	term.through("合成內文")
+	term.through("Q 返回指令")
+	key("q")
+	term.through("\r\n> ")
+	term.send("boards")
+	term.through("合成看板")
 }

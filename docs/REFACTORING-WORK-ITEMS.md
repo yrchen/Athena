@@ -17,7 +17,7 @@ M1 已建立 [GitLab milestone](https://gitlab.atcity.org/yrchen/Athena/-/milest
 | FIX-TELNET-VISIBILITY | [#17 M1 修正：Telnet 已開文章的可見性一致性](https://gitlab.atcity.org/yrchen/Athena/-/issues/17) | 待執行 |
 | FIX-ANSI-STATE | [#18 M1 修正：終端 ANSI 狀態管理](https://gitlab.atcity.org/yrchen/Athena/-/issues/18) | 待執行 |
 
-O01–O04 為跨階段維運條件，M1 先納入各 R 項目的適用驗收，避免重複既有 #6、#10 的工作。M2 已建立下列對應議題，M3–M8 保留以下規劃。
+O01–O04 為跨階段維運條件，M1 先納入各 R 項目的適用驗收，避免重複既有 #6、#10 的工作。M2 已建立下列對應議題，M3–M8 已建立下列對應議題。
 
 ## 相依關係與階段
 
@@ -62,12 +62,16 @@ M2 已建立 [GitLab milestone](https://gitlab.atcity.org/yrchen/Athena/-/milest
 
 ## M3：終端操作
 
+GitLab [milestone 3](https://gitlab.atcity.org/yrchen/Athena/-/milestones/3)，[R11 #23](https://gitlab.atcity.org/yrchen/Athena/-/issues/23)、[R12 #24](https://gitlab.atcity.org/yrchen/Athena/-/issues/24)。
+
 | ID | 工作範圍 | 相依 | 驗收 |
 |---|---|---|---|
 | R11 | 共用選單、分類、文章列表、快捷鍵及分頁 | M2 | Telnet 與 SSH 共用呈現規則；Telnet 全程唯讀，SSH 保留認證寫入 |
 | R12 | 80×24 與其他尺寸、ANSI 及中文字寬 | R11 | Big5/UTF-8 合成文章、終端 resize、全半形及跨頁狀態一致；無既有排版退化 |
 
 ## M4：Web 公開閱讀
+
+GitLab [milestone 4](https://gitlab.atcity.org/yrchen/Athena/-/milestones/4)，[R13 #25](https://gitlab.atcity.org/yrchen/Athena/-/issues/25)、[R14 #26](https://gitlab.atcity.org/yrchen/Athena/-/issues/26)、[R15 #27](https://gitlab.atcity.org/yrchen/Athena/-/issues/27)、[R16 #28](https://gitlab.atcity.org/yrchen/Athena/-/issues/28)。
 
 | ID | 工作範圍 | 相依 | 驗收 |
 |---|---|---|---|
@@ -78,6 +82,8 @@ M2 已建立 [GitLab milestone](https://gitlab.atcity.org/yrchen/Athena/-/milest
 
 ## M5：Web 會員及個人閱讀
 
+GitLab [milestone 5](https://gitlab.atcity.org/yrchen/Athena/-/milestones/5)，[R17 #29](https://gitlab.atcity.org/yrchen/Athena/-/issues/29)、[R18 #30](https://gitlab.atcity.org/yrchen/Athena/-/issues/30)、[R19 #31](https://gitlab.atcity.org/yrchen/Athena/-/issues/31)、[R20 #32](https://gitlab.atcity.org/yrchen/Athena/-/issues/32)。
+
 | ID | 工作範圍 | 相依 | 驗收 |
 |---|---|---|---|
 | R17 | Web 會員登入及工作階段 | M4, R08 | 與 SSH 共用帳號及權限規則，登入登出、撤銷、工作階段保護、訪客閱讀不受影響 |
@@ -86,6 +92,8 @@ M2 已建立 [GitLab milestone](https://gitlab.atcity.org/yrchen/Athena/-/milest
 | R20 | Web 板主與站務管理 | R17, R10 | 權限範圍與稽核一致，不繞過核心；管理操作結果同步反映至公開介面 |
 
 ## M6：精華區與舊站遷移
+
+GitLab [milestone 6](https://gitlab.atcity.org/yrchen/Athena/-/milestones/6)，[R21 #33](https://gitlab.atcity.org/yrchen/Athena/-/issues/33)、[R22 #34](https://gitlab.atcity.org/yrchen/Athena/-/issues/34)、[R23 #35](https://gitlab.atcity.org/yrchen/Athena/-/issues/35)、[R24 #36](https://gitlab.atcity.org/yrchen/Athena/-/issues/36)。
 
 | ID | 工作範圍 | 相依 | 驗收 |
 |---|---|---|---|
@@ -98,6 +106,8 @@ R22 可承接既有公開看板匯入 #7，未取得授權備份時先完成合�
 
 ## M7：在線與即時通訊
 
+GitLab [milestone 7](https://gitlab.atcity.org/yrchen/Athena/-/milestones/7)，[R25 #37](https://gitlab.atcity.org/yrchen/Athena/-/issues/37)、[R26 #38](https://gitlab.atcity.org/yrchen/Athena/-/issues/38)、[R27 #39](https://gitlab.atcity.org/yrchen/Athena/-/issues/39)。
+
 | ID | 工作範圍 | 相依 | 驗收 |
 |---|---|---|---|
 | R25 | Presence 工作階段及在線狀態 | M6 | 多重連線、正常登出及斷線後狀態一致，按權限顯示 |
@@ -105,6 +115,8 @@ R22 可承接既有公開看板匯入 #7，未取得授權備份時先完成合�
 | R27 | 瀏覽器 BBS 終端 | R25, R12, R17 | 加密連線、會員認證、終端輸入與尺寸設定；Telnet 唯讀性維持 |
 
 ## M8：對外整合與正式交付
+
+GitLab [milestone 8](https://gitlab.atcity.org/yrchen/Athena/-/milestones/8)，[R28 #40](https://gitlab.atcity.org/yrchen/Athena/-/issues/40)、[R29 #41](https://gitlab.atcity.org/yrchen/Athena/-/issues/41)、[R30 #42](https://gitlab.atcity.org/yrchen/Athena/-/issues/42)。
 
 | ID | 工作範圍 | 相依 | 驗收 |
 |---|---|---|---|

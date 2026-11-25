@@ -1,4 +1,4 @@
-package telnet
+package browse
 
 import (
 	"context"
@@ -6,6 +6,7 @@ import (
 
 	"athena-go/internal/article"
 	"athena-go/internal/board"
+	termutil "athena-go/internal/terminal"
 )
 
 type readingCatalog struct {
@@ -57,5 +58,20 @@ func TestOpenUnavailableArticleReturnsToList(t *testing.T) {
 	}
 	if s.level != 1 || s.articleID != 0 || s.articleTitle != "" || len(s.lines) != 0 {
 		t.Fatal("無法取得文章時應返回清單")
+	}
+}
+
+func TestListPagingClampsAtBounds(t *testing.T) {
+	if got := move(0, 43, termutil.KeyNextPage); got != 20 {
+		t.Fatalf("下一頁：%d", got)
+	}
+	if got := move(40, 43, termutil.KeyNextPage); got != 42 {
+		t.Fatalf("末頁：%d", got)
+	}
+	if got := move(4, 43, termutil.KeyPrevPage); got != 0 {
+		t.Fatalf("首頁：%d", got)
+	}
+	if got := move(0, 0, termutil.KeyNextPage); got != 0 {
+		t.Fatalf("空清單：%d", got)
 	}
 }
