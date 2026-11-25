@@ -40,7 +40,7 @@ PRAGMA user_version = 5;`)
 		t.Fatalf("升級後文章：%+v, %v", a, err)
 	}
 	var version int
-	if err := c.db.QueryRowContext(ctx, "PRAGMA user_version").Scan(&version); err != nil || version != 12 {
+	if err := c.db.QueryRowContext(ctx, "PRAGMA user_version").Scan(&version); err != nil || version != 13 {
 		t.Fatalf("migration 版本：%d, %v", version, err)
 	}
 }

@@ -63,8 +63,8 @@ func Run() error {
 		return sqlite.BackupDatabase(ctx, *database, flag.Arg(1))
 	case flag.NArg() == 1 && flag.Arg(0) == "check":
 		return sqlite.CheckDatabase(ctx, *database)
-	case flag.NArg() != 0 && flag.Arg(0) != "import" && (flag.NArg() != 2 || flag.Arg(0) != "bootstrap"):
-		return errors.New("管理指令：bootstrap 帳號、backup 目的檔案、check、preflight 看板或 import 看板")
+	case flag.NArg() != 0 && flag.Arg(0) != "import" && !(flag.NArg() == 2 && flag.Arg(0) == "import-members") && (flag.NArg() != 2 || flag.Arg(0) != "bootstrap"):
+		return errors.New("管理指令：bootstrap 帳號、backup 目的檔案、check、preflight 看板、import 看板或 import-members 對照表")
 	}
 	var seed fs.FS
 	if *demo || *database == "" {
@@ -77,6 +77,19 @@ func Run() error {
 	defer c.Close()
 	if flag.Arg(0) == "import" {
 		report, err := c.ImportLegacy(ctx, *legacyRoot, *legacyFormat, flag.Args()[1:])
+		if err != nil {
+			return err
+		}
+		return json.NewEncoder(os.Stdout).Encode(report)
+	}
+
+	if flag.Arg(0) == "import-members" {
+		file, err := os.Open(flag.Arg(1))
+		if err != nil {
+			return err
+		}
+		defer file.Close()
+		report, err := c.ImportLegacyMembers(ctx, file)
 		if err != nil {
 			return err
 		}
