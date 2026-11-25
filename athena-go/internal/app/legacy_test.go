@@ -6,7 +6,6 @@ import (
 	"path/filepath"
 	"testing"
 
-	"athena-go/internal/board"
 	"athena-go/internal/legacy"
 
 	"golang.org/x/text/encoding/traditionalchinese"
@@ -60,7 +59,7 @@ func TestLegacyPreflightAndIdempotentImport(t *testing.T) {
 	if err != nil || report.Readable != 2 || report.Missing != 1 || report.DecodingErrors != 1 || report.Skipped != 1 {
 		t.Fatalf("report %+v, err %v", report, err)
 	}
-	before, err := c.Reader(board.GuestAccess).Boards(t.Context())
+	before, err := c.GuestReader().Boards(t.Context())
 	if err != nil || len(before) != 0 {
 		t.Fatalf("dry run modified the catalog: %v %v", before, err)
 	}
@@ -74,7 +73,7 @@ func TestLegacyPreflightAndIdempotentImport(t *testing.T) {
 	if _, err := c.ImportLegacy(t.Context(), dir, legacy.FormatI386, []string{"Public"}); err != nil {
 		t.Fatal(err)
 	}
-	reader := c.Reader(board.GuestAccess)
+	reader := c.GuestReader()
 	got, err := reader.Boards(t.Context())
 	if err != nil || len(got) != 1 || got[0].Title != "公開存檔" {
 		t.Fatalf("public catalog %+v %v", got, err)

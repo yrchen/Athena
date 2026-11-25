@@ -11,7 +11,6 @@ import (
 	"testing"
 	"time"
 
-	"athena-go/internal/board"
 	"athena-go/internal/transport/telnet"
 
 	"golang.org/x/text/encoding/traditionalchinese"
@@ -45,7 +44,7 @@ func TestGuestReadsBig5Article(t *testing.T) {
 			}
 
 			finished := make(chan error, 1)
-			go func() { finished <- telnet.RunSession(t.Context(), server, catalog.Reader(board.GuestAccess), t.Logf) }()
+			go func() { finished <- telnet.RunSession(t.Context(), server, catalog.GuestReader(), t.Logf) }()
 			in := bufio.NewReader(client)
 			readThrough := func(marker string) string {
 				t.Helper()

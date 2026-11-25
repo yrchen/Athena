@@ -22,12 +22,14 @@ var (
 )
 
 type Principal struct {
-	ID         int64
-	Generation int64
-	Name       string
-	Staff      bool
+	ID          int64
+	Generation  int64
+	Name        string
+	Staff       bool
+	SystemAdmin bool
 }
 type Accounts interface {
+	SetStaff(context.Context, Principal, string, bool) error
 	Authenticate(context.Context, string, string) (Principal, error)
 	CheckSession(context.Context, Principal) error
 	IssueCode(context.Context, Principal, string, time.Time) (string, error)
@@ -47,6 +49,7 @@ func passwordHash(password string) ([]byte, error) {
 
 // Repository is the atomic persistence boundary for identity operations.
 type Repository interface {
+	ChangeStaff(context.Context, Principal, string, bool) error
 	CreateFirstAccount(context.Context, string, []byte) (Principal, error)
 	Credentials(context.Context, string) (Principal, []byte, error)
 	CheckSession(context.Context, Principal) error
@@ -118,6 +121,16 @@ func (s Service) Redeem(ctx context.Context, reset bool, name, password, code st
 	}
 	digest := sha256.Sum256([]byte(code))
 	return s.store.ConsumeCode(ctx, reset, name, hash, digest, now)
+}
+
+func (s Service) SetStaff(ctx context.Context, p Principal, name string, enabled bool) error {
+	if !p.SystemAdmin {
+		return ErrDenied
+	}
+	if !validAccountName(name) {
+		return ErrCredentials
+	}
+	return s.store.ChangeStaff(ctx, p, name, enabled)
 }
 
 var _ Accounts = Service{}

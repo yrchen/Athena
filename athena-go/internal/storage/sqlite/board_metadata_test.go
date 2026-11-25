@@ -1,11 +1,10 @@
 package sqlite
 
 import (
+	"athena-go/internal/board"
 	"database/sql"
 	"path/filepath"
 	"testing"
-
-	"athena-go/internal/board"
 )
 
 func TestBoardMetadataMigratesVersionFive(t *testing.T) {
@@ -31,7 +30,7 @@ PRAGMA user_version = 5;`)
 		t.Fatal(err)
 	}
 	defer c.Close()
-	reader := c.Reader(board.GuestAccess)
+	reader := c.GuestReader()
 	m, err := reader.BoardDetails(ctx, 17)
 	if err != nil || m.ID != 17 || m.Name != "board-17" || m.Title != "合成舊看板" || m.Status != board.Active {
 		t.Fatalf("升級後看板：%+v, %v", m, err)
@@ -41,7 +40,7 @@ PRAGMA user_version = 5;`)
 		t.Fatalf("升級後文章：%+v, %v", a, err)
 	}
 	var version int
-	if err := c.db.QueryRowContext(ctx, "PRAGMA user_version").Scan(&version); err != nil || version != 6 {
+	if err := c.db.QueryRowContext(ctx, "PRAGMA user_version").Scan(&version); err != nil || version != 7 {
 		t.Fatalf("migration 版本：%d, %v", version, err)
 	}
 }

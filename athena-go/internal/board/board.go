@@ -13,13 +13,6 @@ import (
 
 var ErrNotFound = errors.New("找不到可用項目")
 
-type ReadAccess bool
-
-const (
-	GuestAccess  ReadAccess = false
-	MemberAccess ReadAccess = true
-)
-
 type Status string
 
 const (
@@ -45,10 +38,11 @@ type Reader interface {
 	Article(context.Context, int64) (article.Article, error)
 }
 type Catalog interface {
-	Reader(ReadAccess) Reader
+	GuestReader() Reader
 	MemberReader(identity.Principal) Reader
 }
 type Manager interface {
+	RemoveModerator(context.Context, identity.Principal, int64, string) error
 	UpdateMetadata(context.Context, identity.Principal, int64, Metadata) error
 	CreateBoard(context.Context, identity.Principal, string, bool) (int64, error)
 	AssignModerator(context.Context, identity.Principal, int64, string) error
@@ -67,7 +61,7 @@ func validateCreation(p identity.Principal, title string) error {
 type Repository interface {
 	SaveMetadata(context.Context, identity.Principal, int64, Metadata) error
 	InsertBoard(context.Context, identity.Principal, string, bool) (int64, error)
-	AddModerator(context.Context, identity.Principal, int64, string) error
+	SetModerator(context.Context, identity.Principal, int64, string, bool) error
 }
 type Service struct{ store Repository }
 
@@ -82,7 +76,14 @@ func (s Service) AssignModerator(ctx context.Context, p identity.Principal, boar
 	if !p.Staff {
 		return identity.ErrDenied
 	}
-	return s.store.AddModerator(ctx, p, boardID, name)
+	return s.store.SetModerator(ctx, p, boardID, name, true)
+}
+
+func (s Service) RemoveModerator(ctx context.Context, p identity.Principal, boardID int64, name string) error {
+	if !p.Staff {
+		return identity.ErrDenied
+	}
+	return s.store.SetModerator(ctx, p, boardID, name, false)
 }
 
 func (s Service) UpdateMetadata(ctx context.Context, p identity.Principal, id int64, m Metadata) error {

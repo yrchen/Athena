@@ -1,13 +1,13 @@
 package app
 
 import (
+	"athena-go/internal/board"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
 	"strings"
 	"testing"
 
-	"athena-go/internal/board"
 	"athena-go/internal/transport/web"
 )
 
@@ -31,7 +31,7 @@ func TestBoardMetadataPreservesPermanentIdentity(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	reader := c.Reader(board.GuestAccess)
+	reader := c.GuestReader()
 	initial, err := reader.BoardDetails(ctx, id)
 	if err != nil || initial.ID != id || initial.Name == "" || initial.Title != "原始標題" || initial.Status != board.Active {
 		t.Fatalf("初始看板資料：%+v, %v", initial, err)
@@ -66,7 +66,7 @@ func TestBoardMetadataPreservesPermanentIdentity(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer c.Close()
-	got, err = c.Reader(board.GuestAccess).BoardDetails(ctx, id)
+	got, err = c.GuestReader().BoardDetails(ctx, id)
 	if err != nil || got != update {
 		t.Fatalf("重啟後看板：%+v, %v", got, err)
 	}

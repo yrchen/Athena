@@ -6,7 +6,6 @@ import (
 	"strings"
 	"testing"
 
-	"athena-go/internal/board"
 	"athena-go/internal/transport/web"
 )
 
@@ -45,7 +44,7 @@ func TestWebUsesPublicReadRules(t *testing.T) {
 	if _, err := c.Post(ctx, op, private, 0, "會員主文", "合成會員資料"); err != nil {
 		t.Fatal(err)
 	}
-	handler := web.Handler(c.Reader(board.GuestAccess))
+	handler := web.Handler(c.GuestReader())
 	for _, tc := range []struct {
 		path     string
 		status   int
