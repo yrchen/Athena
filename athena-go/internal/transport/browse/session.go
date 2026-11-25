@@ -22,6 +22,7 @@ type session struct {
 	write            func(string) error
 	readKey          func() (termutil.Key, error)
 	heading          string
+	quitLabel        string
 	reader           board.Reader
 	report           func(string, ...any)
 	boards           []contentpkg.Entry
@@ -39,8 +40,8 @@ type session struct {
 	lines            []string
 }
 
-func Run(ctx context.Context, reader board.Reader, write func(string) error, readKey func() (termutil.Key, error), big5 bool, heading string, report func(string, ...any)) error {
-	s := session{reader: reader, write: write, readKey: readKey, big5: big5, heading: heading, report: report}
+func Run(ctx context.Context, reader board.Reader, write func(string) error, readKey func() (termutil.Key, error), big5 bool, heading, quitLabel string, report func(string, ...any)) error {
+	s := session{reader: reader, write: write, readKey: readKey, big5: big5, heading: heading, quitLabel: quitLabel, report: report}
 	boards, err := s.reader.Boards(ctx)
 	if err != nil {
 		return err
@@ -74,7 +75,7 @@ func (s *session) screen() string {
 	switch s.level {
 	case 0:
 		screen.WriteString("\x1b[1;36m雅典娜 BBS／" + s.heading + termutil.ResetStyle + "\n\n")
-		writeList(&screen, s.boardIndex, s.boards)
+		writeList(&screen, s.boardIndex, s.boards, s.quitLabel)
 		screen.WriteString("　C 分類")
 	case 3:
 		screen.WriteString("雅典娜 BBS／看板分類" + termutil.ResetStyle + "\n\n")
@@ -86,23 +87,23 @@ func (s *session) screen() string {
 			}
 			entries = append(entries, contentpkg.Entry{Title: title})
 		}
-		writeList(&screen, s.categoryIndex, s.listTitles(entries, "分類"))
+		writeList(&screen, s.categoryIndex, s.listTitles(entries, "分類"), s.quitLabel)
 	case 1:
 		current := s.boards[s.boardIndex]
 		screen.WriteString("\x1b[1;36m看板：" + termutil.ClipTitle(current.Title, termutil.Columns-6) + termutil.ResetStyle + "\n\n")
-		writeList(&screen, s.articleIndex, s.articles)
+		writeList(&screen, s.articleIndex, s.articles, s.quitLabel)
 	case 2:
 		screen.WriteString("\x1b[1;36m" + termutil.ClipTitle(s.articleTitle, termutil.Columns) + termutil.ResetStyle + "\n\n")
 		start := s.page * contentRows
 		for _, line := range s.lines[start:min(len(s.lines), start+contentRows)] {
 			screen.WriteString(line + termutil.ResetStyle + "\n")
 		}
-		fmt.Fprintf(&screen, "\n第 %d/%d 頁　PgUp/PgDn 翻頁　左鍵返回　Q 離站", s.page+1, s.lastPage()+1)
+		fmt.Fprintf(&screen, "\n第 %d/%d 頁　PgUp/PgDn 翻頁　左鍵返回　%s", s.page+1, s.lastPage()+1, s.quitLabel)
 	}
 	return screen.String()
 }
 
-func writeList(screen *strings.Builder, selected int, entries []contentpkg.Entry) {
+func writeList(screen *strings.Builder, selected int, entries []contentpkg.Entry, quitLabel string) {
 	total := len(entries)
 	start := selected / contentRows * contentRows
 	if total == 0 {
@@ -115,7 +116,7 @@ func writeList(screen *strings.Builder, selected int, entries []contentpkg.Entry
 		}
 		screen.WriteString(prefix + termutil.ClipTitle(entries[i].Title, termutil.Columns-2) + termutil.ResetStyle + "\n")
 	}
-	screen.WriteString("\n上下鍵選擇　Enter 開啟　左鍵返回　Q 離站")
+	screen.WriteString("\n上下鍵選擇　Enter 開啟　左鍵返回　" + quitLabel)
 }
 
 func (s *session) lastPage() int {

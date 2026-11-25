@@ -103,6 +103,9 @@ func TestGuestReadsBig5Article(t *testing.T) {
 			exchange("\xff\xfd\x00"+mode.input, "請輸入訪客帳號 guest：")
 			output := exchange("guest\r\n", "Q 離站")
 			requireText(output, "站務公告")
+			requireText(exchange("c", "Q 離站"), "未分類")
+			requireText(exchange("\x1b[B", "Q 離站"), "> 未分類")
+			requireText(exchange("\r\n", "C 分類"), "站務公告")
 			if strings.Contains(output, "站務專用看板") {
 				t.Fatal("訪客看到站務專用看板")
 			}
