@@ -123,7 +123,7 @@ func consoleBoardCommand(ctx context.Context, c Backend, p identity.Principal, t
 			return err
 		}
 		return term.print(fmt.Sprintf("已發表 %d\n", article))
-	case len(args) == 2 && (args[0] == "hide" || args[0] == "restore"):
+	case len(args) == 2 && (args[0] == "hide" || args[0] == "restore" || args[0] == "delete" || args[0] == "undelete"):
 		id, err := transport.PositiveID(args[1])
 		if err != nil {
 			return err
@@ -132,7 +132,11 @@ func consoleBoardCommand(ctx context.Context, c Backend, p identity.Principal, t
 		if err != nil {
 			return err
 		}
-		if err := c.Moderate(ctx, p, id, args[0] == "hide", reason); err != nil {
+		if args[0] == "delete" || args[0] == "undelete" {
+			if err := c.DeleteArticle(ctx, p, id, args[0] == "delete", reason); err != nil {
+				return err
+			}
+		} else if err := c.Moderate(ctx, p, id, args[0] == "hide", reason); err != nil {
 			return err
 		}
 		return term.print("板務狀態已更新。\n")
@@ -146,10 +150,7 @@ func consoleBoardCommand(ctx context.Context, c Backend, p identity.Principal, t
 			return err
 		}
 		for _, event := range events {
-			action := "恢復"
-			if event.Hidden {
-				action = "隱藏"
-			}
+			action := map[string]string{"hide": "隱藏", "restore": "恢復", "delete": "刪除", "undelete": "復原刪除"}[event.Action]
 			if err := term.print(fmt.Sprintf("%s %s %s %s\n", time.Unix(event.At, 0).UTC().Format(time.RFC3339), event.Actor, action, article.PlainText(event.Reason))); err != nil {
 				return err
 			}

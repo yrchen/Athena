@@ -38,7 +38,7 @@ flowchart LR
 | Web | [transport/web](internal/transport/web/web.go) 建立公開閱讀路由與 HTML 模板，只接受訪客 Reader。 |
 | 終端與編碼 | [terminal](internal/terminal/layout.go)、[encoding](internal/encoding/encoding.go)，不依賴網路、SQL 或 app。 |
 | 領域服務、契約與驗證 | [identity](internal/identity/identity.go)、[board](internal/board/board.go)、[article](internal/article/article.go)、[mail](internal/mail/mail.go)、[administration](internal/administration/moderation.go)。 |
-| 資料庫與交易 | [storage/sqlite](internal/storage/sqlite/store.go) 開啟資料庫、執行 migration 並實作查詢及交易；`PRAGMA user_version` 為 8（R09 推文）。 |
+| 資料庫與交易 | [storage/sqlite](internal/storage/sqlite/store.go) 開啟資料庫、執行 migration 並實作查詢及交易；`PRAGMA user_version` 為 9（R10 生命週期）。 |
 | 舊站匯入與維運 | [legacy](internal/legacy/legacy.go) 唯讀掃描；[匯入 adapter](internal/storage/sqlite/legacy.go) 寫入內容與來源資訊；[快照與檢查](internal/storage/sqlite/maintenance.go) 使用獨立 SQLite 連線。 |
 
 ## 看板核心模型（R07）
@@ -48,6 +48,10 @@ flowchart LR
 ## 文章與推文（R09）
 
 文章 ID 與 reply_to 保留既有識別關係；推文獨立記錄文章 ID、作者、推／噓／中立、文字及時間，讀取沿用文章可見性契約。Web 與 Telnet 呈現依後續里程碑擴充。
+
+## 內容生命週期（R10）
+
+邏輯刪除與隱藏分離，兩者均保留原 ID、內容與稽核；主文隱藏或刪除時，公開介面的回覆與推文也沿共用可見性規則處理。受指派板主以 delete／undelete 與理由操作，復原僅清除刪除狀態，不覆寫原隱藏狀態。目前保存規則為無自動到期：邏輯刪除的文章、回覆、推文及稽核持續保留，備份也不因一般板務操作而清除。永久清除沒有執行指令或排程；若未來確有需要，須由系統管理員提出獨立清理議題，經使用者核准明確的資料範圍、保存期限、備份／回復及稽核保存方式，再另行實作與驗收專用程序。未經個別核准不得永久清除。
 
 ## 查詢與權限
 

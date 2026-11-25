@@ -30,7 +30,7 @@ func (c *Catalog) AppendReaction(ctx context.Context, p identity.Principal, id i
 		}
 		reader := catalogReader{principal: p}
 		var target int64
-		err := tx.QueryRowContext(ctx, `SELECT articles.id FROM articles JOIN boards ON boards.id=articles.board_id WHERE articles.id=? AND `+readableArticle, reader.arguments(id)...).Scan(&target)
+		err := tx.QueryRowContext(ctx, `SELECT articles.id FROM articles JOIN boards ON boards.id=articles.board_id WHERE articles.id=? AND articles.deleted=0 AND `+readableArticle, reader.arguments(id)...).Scan(&target)
 		if errors.Is(err, sql.ErrNoRows) {
 			return identity.ErrUnavailable
 		}
