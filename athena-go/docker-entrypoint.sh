@@ -25,6 +25,12 @@ case "${ATHENA_DEMO:-0}" in
     *) printf '%s\n' 'ATHENA_DEMO 必須是 0 或 1' >&2; exit 1 ;;
 esac
 
+case "${ATHENA_WEB_LOCAL_HTTP:-0}" in
+    0) ;;
+    1) set -- -web-local-http "$@" ;;
+    *) printf '%s\n' 'ATHENA_WEB_LOCAL_HTTP 必須是 0 或 1' >&2; exit 1 ;;
+esac
+
 if [ ! -e "$host_key" ]; then
     ssh-keygen -q -t ed25519 -N '' -f "$host_key"
 fi
