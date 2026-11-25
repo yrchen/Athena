@@ -1,21 +1,22 @@
-package main
+package sshtransport
 
 import (
-	"athena-go/internal/article"
-	"athena-go/internal/identity"
-	"athena-go/internal/storage/sqlite"
 	"context"
 	"fmt"
 	"time"
+
+	"athena-go/internal/article"
+	"athena-go/internal/identity"
+	"athena-go/internal/transport"
 )
 
-func consoleMailCommand(ctx context.Context, c *sqlite.Catalog, p identity.Principal, term *console, args []string) error {
+func consoleMailCommand(ctx context.Context, c Backend, p identity.Principal, term *console, args []string) error {
 	switch {
 	case len(args) == 1 && args[0] == "inbox":
 		items, err := c.Inbox(ctx, p)
 		return printEntries(term, items, err)
 	case len(args) == 2 && args[0] == "mail":
-		id, err := positiveID(args[1])
+		id, err := transport.PositiveID(args[1])
 		if err != nil {
 			return err
 		}

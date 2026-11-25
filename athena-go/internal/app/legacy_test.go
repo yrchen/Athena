@@ -1,13 +1,14 @@
-package main
+package app
 
 import (
-	"athena-go/internal/board"
-	"athena-go/internal/legacy"
-	"athena-go/internal/storage/sqlite"
 	"encoding/binary"
 	"os"
 	"path/filepath"
 	"testing"
+
+	"athena-go/internal/board"
+	"athena-go/internal/legacy"
+	"athena-go/internal/storage/sqlite"
 
 	"golang.org/x/text/encoding/traditionalchinese"
 )

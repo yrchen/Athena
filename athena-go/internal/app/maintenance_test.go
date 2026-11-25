@@ -1,12 +1,13 @@
-package main
+package app
 
 import (
-	"athena-go/internal/board"
-	"athena-go/internal/storage/sqlite"
 	"database/sql"
 	"os"
 	"path/filepath"
 	"testing"
+
+	"athena-go/internal/board"
+	"athena-go/internal/storage/sqlite"
 )
 
 func TestBackupRestoreAndMigration(t *testing.T) {

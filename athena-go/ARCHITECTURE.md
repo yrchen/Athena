@@ -1,68 +1,49 @@
 # Athena Go 版架構
 
-本文件對應整合分支的程式碼 [`becabaf`](https://gitlab.atcity.org/yrchen/Athena/-/commit/becabafdb64ba36e3f5a1ad355d19ba7ae9d62c6)。
+本文件描述 M1 重構後的程式結構；不包含 M2–M8 的規劃功能。目標演進見 [重構規劃](../docs/REFACTORING.md)。
 
-Athena Go 版在同一個 `main` 程序提供 Telnet、SSH 和 Web。**Telnet 與 Web 共用訪客讀取規則，會員及站務操作從 SSH 進入，資料集中在本機 SQLite。** 管理 CLI 由同一個執行檔以獨立指令執行。
+Athena Go 版仍為單一程序：**Telnet 與 Web 只能透過訪客讀取契約查詢，SSH 經領域契約提供會員與站務操作，SQLite 保存持久資料。** 管理 CLI 由同一個執行檔提供。
 
 ## 服務與資料流
 
 ```mermaid
 flowchart LR
-    TC["Telnet 用戶端"]
-    WC["瀏覽器"]
-    SC["SSH 用戶端"]
-    OP["主機管理員"]
-    OLD["舊站公開看板備份"]
-    SNAP["SQLite 快照檔"]
-
-    subgraph APP["Athena Go 執行檔"]
-        T["Telnet 工作階段<br/>guest，Big5 或 UTF-8"]
-        W["Web 公開閱讀<br/>GET 路由與 HTML 模板"]
-        S["SSH 主控台<br/>UTF-8，認證後進入"]
-        R["共用看板讀取<br/>catalogReader 與 SQL 可見性條件"]
-        A["帳號與認證<br/>邀請碼、重設碼、工作階段"]
-        B["發文與板務<br/>回覆、隱藏、恢復、稽核"]
-        M["會員站內信<br/>寄信與自己的收件匣"]
-        C["管理 CLI<br/>bootstrap、preflight、import、backup、check"]
-
-        T -->|"訪客查詢"| R
-        W -->|"訪客查詢"| R
-        S -->|"會員及板務身分查詢"| R
-        S -->|"認證與帳號操作"| A
-        S --> B
-        S --> M
-        C -->|"建立首位站務"| A
-    end
-
-    DB[("SQLite<br/>檔案或記憶體")]
-    TC -->|"TCP，預設 127.0.0.1:2323"| T
-    WC -->|"啟用 -web-listen"| W
-    SC -->|"啟用 -ssh-listen，需資料庫與主機金鑰"| S
-    OP --> C
-    OLD -->|"唯讀掃描"| C
-    C -->|"import 寫入，backup 和 check 讀取檔案"| DB
-    C -->|"backup 產生並檢查"| SNAP
-    R -->|"看板清單、文章清單、單篇"| DB
-    A -->|"帳號、一次性碼"| DB
-    B -->|"文章與板務交易"| DB
-    M -->|"寄送及收件人範圍查詢"| DB
+    CLI[cmd/athena] --> APP[internal/app]
+    APP --> TEL[Telnet]
+    APP --> SSH[SSH]
+    APP --> WEB[Web]
+    APP --> SQL[storage/sqlite]
+    APP --> LEG[legacy 唯讀掃描]
+    TEL --> TERM[terminal / encoding]
+    SSH --> TERM
+    TEL --> READ[board.Reader 訪客唯讀]
+    WEB --> READ
+    SSH --> CORE[identity / board / article / mail / administration]
+    SQL --> READ
+    SQL --> CORE
+    SQL --> LEG
+    SQL --> DB[(SQLite)]
 ```
 
-### 程式入口
+箭頭表示程式組裝或 package 相依；SQLite 實作領域契約，並保留原有交易、可見性 SQL、工作階段重新檢查及 migration。領域型別、驗證與介面不依賴具體儲存或 transport。
 
-| 職責 | 入口與實作 |
+### 程式入口與模組
+
+| 職責 | 實作 |
 | --- | --- |
-| 啟動與選項 | [`main.go`](main.go) 的 `run` 選擇執行管理指令或啟動監聽。省略 `-db` 時使用記憶體示範站，指定 `-db` 時使用 SQLite 檔案。 |
-| Telnet | [`telnet.go`](telnet.go) 處理協商與按鍵，[`session.go`](session.go) 維護清單、文章及頁碼，[`layout.go`](layout.go) 處理欄寬與 ANSI 排版，[`content.go`](content.go) 負責 Big5 轉碼。 |
-| SSH | [`ssh.go`](ssh.go) 的 `sshConfig` 連接密碼與 keyboard-interactive 認證，`runConsole` 驗證工作階段並分派命令。帳號、板務、站內信分別位於 [`accounts.go`](accounts.go)、[`boards.go`](boards.go)、[`mail.go`](mail.go)。 |
-| Web | [`web.go`](web.go) 的 `publicWeb` 建立公開看板與文章路由，`html/template` 產生 UTF-8 頁面。 |
-| 資料庫與權限 | [`store.go`](store.go) 的 `openCatalog` 設定 SQLite，`migrateCatalog` 依 `PRAGMA user_version` 升級，`catalogReader` 將看板與文章的可見性條件套用到 SQL。 |
-| 舊站匯入與維運 | [`legacy.go`](legacy.go) 的 `scanLegacy` 做預檢，`importLegacy` 寫入內容與來源資訊。[`maintenance.go`](maintenance.go) 透過獨立的唯讀 SQLite 連線做快照和檢查。 |
+| CLI 與應用組裝 | [cmd/athena](cmd/athena/main.go)、[internal/app](internal/app/app.go)：解析選項、管理指令、啟動監聽與組裝依賴。 |
+| Telnet | [transport/telnet](internal/transport/telnet/session.go) 處理協商、選單、文章及頁碼，只接受訪客 Reader。 |
+| SSH | [transport/ssh](internal/transport/ssh/ssh.go) 連接認證及會員操作，以狹窄的領域介面作為 Backend。 |
+| Web | [transport/web](internal/transport/web/web.go) 建立公開閱讀路由與 HTML 模板，只接受訪客 Reader。 |
+| 終端與編碼 | [terminal](internal/terminal/layout.go)、[encoding](internal/encoding/encoding.go)，不依賴網路、SQL 或 app。 |
+| 領域契約與驗證 | [identity](internal/identity/identity.go)、[board](internal/board/board.go)、[article](internal/article/article.go)、[mail](internal/mail/mail.go)、[administration](internal/administration/moderation.go)。 |
+| 資料庫與交易 | [storage/sqlite](internal/storage/sqlite/store.go) 開啟資料庫、執行 migration 並實作查詢及交易；`PRAGMA user_version` 維持 5。 |
+| 舊站匯入與維運 | [legacy](internal/legacy/legacy.go) 唯讀掃描；[匯入 adapter](internal/storage/sqlite/legacy.go) 寫入內容與來源資訊；[快照與檢查](internal/storage/sqlite/maintenance.go) 使用獨立 SQLite 連線。 |
 
 ## 查詢與權限
 
-- **訪客**。Telnet 與 Web 建立 `guestAccess` 的讀取器。查詢只回傳可見的公開看板與文章。Web 對不可讀的直接網址回傳 404。
-- **會員與板務身分**。SSH 會把認證所得的會員 ID、角色與工作階段世代傳入主控台。看板查詢使用 `memberReader`，由 SQL 判定隱藏文章、所屬主文與板主範圍。寫入交易重新檢查帳號工作階段，板務寫入另外檢查指派範圍。
+- **訪客**。app 將 `board.GuestAccess` 的讀取器傳入 Telnet 與 Web。查詢只回傳可見的公開看板與文章。Web 對不可讀的直接網址回傳 404。
+- **會員與板務身分**。SSH 會把認證所得的會員 ID、角色與工作階段世代傳入主控台。看板查詢使用 `MemberReader`，由 SQL 判定隱藏文章、所屬主文與板主範圍。寫入交易重新檢查帳號工作階段，板務寫入另外檢查指派範圍。
 - **站內信**。收件匣及單篇查詢依收件人與工作階段世代過濾，和公開文章查詢各自讀取自己的資料表。
 
 ## 舊站匯入與快照

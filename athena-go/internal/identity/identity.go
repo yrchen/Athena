@@ -3,9 +3,10 @@ package identity
 import (
 	"context"
 	"errors"
-	"golang.org/x/crypto/bcrypt"
 	"regexp"
 	"time"
+
+	"golang.org/x/crypto/bcrypt"
 )
 
 var (
@@ -23,7 +24,6 @@ type Principal struct {
 	Staff      bool
 }
 type Accounts interface {
-	Bootstrap(context.Context, string, string) (Principal, error)
 	Authenticate(context.Context, string, string) (Principal, error)
 	CheckSession(context.Context, Principal) error
 	IssueCode(context.Context, Principal, string, time.Time) (string, error)

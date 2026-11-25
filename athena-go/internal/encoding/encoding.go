@@ -2,9 +2,10 @@ package encoding
 
 import (
 	"fmt"
-	"golang.org/x/text/encoding/traditionalchinese"
 	"strings"
 	"unicode/utf8"
+
+	"golang.org/x/text/encoding/traditionalchinese"
 )
 
 func PrepareBig5(text, name string, report func(string, ...any)) string {
@@ -70,4 +71,8 @@ func DecodeArticle(raw []byte, encoding string, report func(int)) (string, error
 		return "", fmt.Errorf("未知的文章編碼 %q", encoding)
 	}
 	return result.String(), nil
+}
+
+func EncodeBig5(text string) (string, error) {
+	return traditionalchinese.Big5.NewEncoder().String(text)
 }

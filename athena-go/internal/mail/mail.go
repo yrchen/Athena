@@ -1,9 +1,10 @@
 package mail
 
 import (
+	"context"
+
 	"athena-go/internal/article"
 	"athena-go/internal/identity"
-	"context"
 )
 
 type Message struct {

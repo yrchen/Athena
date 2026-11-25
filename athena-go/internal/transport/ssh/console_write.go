@@ -1,13 +1,14 @@
-package main
+package sshtransport
 
 import (
-	"athena-go/internal/article"
-	"athena-go/internal/identity"
-	"athena-go/internal/storage/sqlite"
 	"context"
 	"fmt"
 	"strings"
 	"time"
+
+	"athena-go/internal/article"
+	"athena-go/internal/identity"
+	"athena-go/internal/transport"
 )
 
 func (term *console) ask(prompt string) (string, error) {
@@ -56,7 +57,7 @@ func (term *console) compose() (string, error) {
 	}
 }
 
-func consoleBoardCommand(ctx context.Context, c *sqlite.Catalog, p identity.Principal, term *console, args []string) error {
+func consoleBoardCommand(ctx context.Context, c Backend, p identity.Principal, term *console, args []string) error {
 	switch {
 	case len(args) == 2 && args[0] == "mkboard":
 		if !p.Staff {
@@ -75,7 +76,7 @@ func consoleBoardCommand(ctx context.Context, c *sqlite.Catalog, p identity.Prin
 		}
 		return term.print(fmt.Sprintf("已建立看板 %d\n", id))
 	case len(args) == 3 && args[0] == "moderator":
-		id, err := positiveID(args[1])
+		id, err := transport.PositiveID(args[1])
 		if err != nil {
 			return err
 		}
@@ -84,7 +85,7 @@ func consoleBoardCommand(ctx context.Context, c *sqlite.Catalog, p identity.Prin
 		}
 		return term.print("已指派板主。\n")
 	case len(args) == 2 && (args[0] == "post" || args[0] == "reply"):
-		id, err := positiveID(args[1])
+		id, err := transport.PositiveID(args[1])
 		if err != nil {
 			return err
 		}
@@ -109,7 +110,7 @@ func consoleBoardCommand(ctx context.Context, c *sqlite.Catalog, p identity.Prin
 		}
 		return term.print(fmt.Sprintf("已發表 %d\n", article))
 	case len(args) == 2 && (args[0] == "hide" || args[0] == "restore"):
-		id, err := positiveID(args[1])
+		id, err := transport.PositiveID(args[1])
 		if err != nil {
 			return err
 		}
@@ -122,7 +123,7 @@ func consoleBoardCommand(ctx context.Context, c *sqlite.Catalog, p identity.Prin
 		}
 		return term.print("板務狀態已更新。\n")
 	case len(args) == 2 && args[0] == "audit":
-		id, err := positiveID(args[1])
+		id, err := transport.PositiveID(args[1])
 		if err != nil {
 			return err
 		}

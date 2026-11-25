@@ -1,10 +1,6 @@
-package main
+package sshtransport
 
 import (
-	contentpkg "athena-go/internal/article"
-	"athena-go/internal/identity"
-	"athena-go/internal/storage/sqlite"
-	termutil "athena-go/internal/terminal"
 	"bufio"
 	"context"
 	"errors"
@@ -16,10 +12,28 @@ import (
 	"time"
 	"unicode"
 
+	"athena-go/internal/administration"
+	contentpkg "athena-go/internal/article"
+	"athena-go/internal/board"
+	"athena-go/internal/identity"
+	"athena-go/internal/mail"
+	termutil "athena-go/internal/terminal"
+	"athena-go/internal/transport"
+
 	"golang.org/x/crypto/ssh"
 )
 
-func sshConfig(ctx context.Context, c *sqlite.Catalog, key ssh.Signer) *ssh.ServerConfig {
+// Backend is the domain surface needed by SSH; no SQL or storage handle is exposed.
+type Backend interface {
+	identity.Accounts
+	MemberReader(identity.Principal) board.Reader
+	board.Manager
+	contentpkg.Writer
+	administration.Moderation
+	mail.Mailbox
+}
+
+func Config(ctx context.Context, c Backend, key ssh.Signer) *ssh.ServerConfig {
 	permissions := func(p identity.Principal, err error) (*ssh.Permissions, error) {
 		if err != nil {
 			return nil, identity.ErrCredentials
@@ -49,7 +63,7 @@ func sshConfig(ctx context.Context, c *sqlite.Catalog, key ssh.Signer) *ssh.Serv
 	return config
 }
 
-func serveSSH(ctx context.Context, conn net.Conn, config *ssh.ServerConfig, c *sqlite.Catalog) {
+func Serve(ctx context.Context, conn net.Conn, config *ssh.ServerConfig, c Backend) {
 	defer conn.Close()
 	conn.SetDeadline(time.Now().Add(30 * time.Second))
 	session, channels, requests, err := ssh.NewServerConn(conn, config)
@@ -159,7 +173,7 @@ func (term *console) line(limit int) (string, error) {
 	}
 }
 
-func runConsole(ctx context.Context, conn io.ReadWriter, c *sqlite.Catalog, p identity.Principal) {
+func runConsole(ctx context.Context, conn io.ReadWriter, c Backend, p identity.Principal) {
 	term := &console{input: bufio.NewReader(conn), out: conn}
 	if term.print("Athena BBS／UTF-8 SSH，輸入 help 查看指令。\n") != nil {
 		return
@@ -212,15 +226,7 @@ func commandError(err error) string {
 	}
 }
 
-func positiveID(value string) (int64, error) {
-	id, err := strconv.ParseInt(value, 10, 64)
-	if err != nil || id < 1 {
-		return 0, identity.ErrUnavailable
-	}
-	return id, nil
-}
-
-func consoleCommand(ctx context.Context, c *sqlite.Catalog, p identity.Principal, term *console, args []string) error {
+func consoleCommand(ctx context.Context, c Backend, p identity.Principal, term *console, args []string) error {
 	reader := c.MemberReader(p)
 	switch {
 	case len(args) == 1 && args[0] == "help":
@@ -229,14 +235,14 @@ func consoleCommand(ctx context.Context, c *sqlite.Catalog, p identity.Principal
 		items, err := reader.Boards(ctx)
 		return printEntries(term, items, err)
 	case len(args) == 2 && args[0] == "list":
-		id, err := positiveID(args[1])
+		id, err := transport.PositiveID(args[1])
 		if err != nil {
 			return err
 		}
 		items, err := reader.Articles(ctx, id)
 		return printEntries(term, items, err)
 	case len(args) == 2 && args[0] == "read":
-		id, err := positiveID(args[1])
+		id, err := transport.PositiveID(args[1])
 		if err != nil {
 			return err
 		}

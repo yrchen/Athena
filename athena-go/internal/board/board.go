@@ -1,10 +1,11 @@
 package board
 
 import (
-	"athena-go/internal/article"
-	"athena-go/internal/identity"
 	"context"
 	"errors"
+
+	"athena-go/internal/article"
+	"athena-go/internal/identity"
 )
 
 var ErrNotFound = errors.New("找不到可用項目")

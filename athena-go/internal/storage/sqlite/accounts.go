@@ -1,7 +1,6 @@
 package sqlite
 
 import (
-	"athena-go/internal/identity"
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
@@ -10,6 +9,8 @@ import (
 	"errors"
 	"strings"
 	"time"
+
+	"athena-go/internal/identity"
 
 	"golang.org/x/crypto/bcrypt"
 )

@@ -7,7 +7,7 @@ pttweb 是 Go 開發的公開 BBS 閱讀前端，不是完整 BBS 伺服器。�
 ## 研究範圍與版本
 
 - 上游：[ptt/pttweb 確切版本 `8033d61`](https://github.com/ptt/pttweb/tree/8033d61a7e684a64197ad922573f86b4d64a73f4)，2026-11-15 的合併 commit。透過公開 Git clone 取得程式碼，逐一閱讀下列來源。
-- Athena 比較基準：`c6f4699eb5ecc2780fffe54a7bfed3efe13edcfc`（`feature/10-docker-package`）。參考 [Go 版架構](../../athena-go/ARCHITECTURE.md)、[第一版 ADR](../adr/0001-go-telnet-first-milestone.md) 與實際 [Web handler](../../athena-go/web.go)、[Compose](../../athena-go/compose.yaml)。
+- Athena 比較基準：`c6f4699eb5ecc2780fffe54a7bfed3efe13edcfc`（`feature/10-docker-package`）。參考 [Go 版架構](../../athena-go/ARCHITECTURE.md)、[第一版 ADR](../adr/0001-go-telnet-first-milestone.md) 與實際 [Web handler](https://gitlab.atcity.org/yrchen/Athena/-/blob/c6f4699eb5ecc2780fffe54a7bfed3efe13edcfc/athena-go/web.go)、[Compose](../../athena-go/compose.yaml)。
 - 上游 [README](https://github.com/ptt/pttweb/blob/8033d61a7e684a64197ad922573f86b4d64a73f4/README.md) 宣告用於 PTT 網頁並採 MIT 授權；這是專案自己的描述，並不等同已確認正式站執行此 commit。
 
 ## 架構與資料流

@@ -1,15 +1,16 @@
-package main
+package app
 
 import (
-	"athena-go/internal/article"
-	boardpkg "athena-go/internal/board"
-	"athena-go/internal/identity"
-	"athena-go/internal/storage/sqlite"
 	"errors"
 	"path/filepath"
 	"slices"
 	"testing"
 	"time"
+
+	"athena-go/internal/article"
+	boardpkg "athena-go/internal/board"
+	"athena-go/internal/identity"
+	"athena-go/internal/storage/sqlite"
 )
 
 func addTestMember(t *testing.T, c *sqlite.Catalog, op identity.Principal, name string) identity.Principal {

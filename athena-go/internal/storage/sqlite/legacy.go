@@ -1,12 +1,13 @@
 package sqlite
 
 import (
-	"athena-go/internal/legacy"
 	"bytes"
 	"context"
 	"database/sql"
 	"errors"
 	"path"
+
+	"athena-go/internal/legacy"
 )
 
 const legacySchema = `

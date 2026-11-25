@@ -1,12 +1,13 @@
-package main
+package app
 
 import (
-	"athena-go/internal/article"
-	"athena-go/internal/identity"
-	"athena-go/internal/storage/sqlite"
 	"errors"
 	"strings"
 	"testing"
+
+	"athena-go/internal/article"
+	"athena-go/internal/identity"
+	"athena-go/internal/storage/sqlite"
 )
 
 func TestPrivateInboxAndMailLimits(t *testing.T) {

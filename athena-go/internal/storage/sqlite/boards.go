@@ -1,14 +1,15 @@
 package sqlite
 
 import (
-	"athena-go/internal/administration"
-	"athena-go/internal/article"
-	"athena-go/internal/board"
-	"athena-go/internal/identity"
 	"context"
 	"database/sql"
 	"errors"
 	"time"
+
+	"athena-go/internal/administration"
+	"athena-go/internal/article"
+	"athena-go/internal/board"
+	"athena-go/internal/identity"
 )
 
 const boardSchema = `

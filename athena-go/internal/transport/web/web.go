@@ -1,15 +1,16 @@
-package main
+package web
 
 import (
-	contentpkg "athena-go/internal/article"
-	"athena-go/internal/board"
-	"athena-go/internal/storage/sqlite"
 	"bytes"
 	"errors"
 	"html/template"
 	"net/http"
 	"regexp"
 	"strconv"
+
+	contentpkg "athena-go/internal/article"
+	"athena-go/internal/board"
+	"athena-go/internal/transport"
 )
 
 var webANSI = regexp.MustCompile("\x1b\\[[0-9;]*m")
@@ -57,15 +58,14 @@ type webPage struct {
 	Links   []webLink
 }
 
-func publicWeb(c *sqlite.Catalog) http.Handler {
+func Handler(reader board.Reader) http.Handler {
 	routes := http.NewServeMux()
-	reader := c.Reader(board.GuestAccess)
 	routes.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
 		items, err := reader.Boards(r.Context())
 		showList(w, "公開看板", "/boards/", items, err)
 	})
 	routes.HandleFunc("GET /boards/{id}", func(w http.ResponseWriter, r *http.Request) {
-		id, err := positiveID(r.PathValue("id"))
+		id, err := transport.PositiveID(r.PathValue("id"))
 		if err != nil {
 			http.NotFound(w, r)
 			return
@@ -83,7 +83,7 @@ func publicWeb(c *sqlite.Catalog) http.Handler {
 		showList(w, entry.Title, "/articles/", items, err)
 	})
 	routes.HandleFunc("GET /articles/{id}", func(w http.ResponseWriter, r *http.Request) {
-		id, err := positiveID(r.PathValue("id"))
+		id, err := transport.PositiveID(r.PathValue("id"))
 		if err != nil {
 			http.NotFound(w, r)
 			return

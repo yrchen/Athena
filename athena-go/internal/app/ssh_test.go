@@ -1,7 +1,6 @@
-package main
+package app
 
 import (
-	"athena-go/internal/storage/sqlite"
 	"bufio"
 	"crypto/ed25519"
 	"crypto/rand"
@@ -10,6 +9,9 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"athena-go/internal/storage/sqlite"
+	"athena-go/internal/transport/ssh"
 
 	"golang.org/x/crypto/ssh"
 )
@@ -30,14 +32,14 @@ func testSSH(t *testing.T, c *sqlite.Catalog) func(string, ssh.AuthMethod) (*ssh
 	}
 	t.Cleanup(func() { listener.Close() })
 	ctx := t.Context()
-	config := sshConfig(ctx, c, signer)
+	config := sshtransport.Config(ctx, c, signer)
 	go func() {
 		for {
 			conn, err := listener.Accept()
 			if err != nil {
 				return
 			}
-			go serveSSH(ctx, conn, config, c)
+			go sshtransport.Serve(ctx, conn, config, c)
 		}
 	}()
 	return func(name string, method ssh.AuthMethod) (*ssh.Client, error) {

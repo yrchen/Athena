@@ -1,11 +1,14 @@
-package main
+package app
 
 import (
-	"athena-go/internal/storage/sqlite"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"athena-go/internal/board"
+	"athena-go/internal/storage/sqlite"
+	"athena-go/internal/transport/web"
 )
 
 func TestWebUsesPublicReadRules(t *testing.T) {
@@ -43,7 +46,7 @@ func TestWebUsesPublicReadRules(t *testing.T) {
 	if _, err := c.Post(ctx, op, private, 0, "會員主文", "合成會員資料"); err != nil {
 		t.Fatal(err)
 	}
-	handler := publicWeb(c)
+	handler := web.Handler(c.Reader(board.GuestAccess))
 	for _, tc := range []struct {
 		path     string
 		status   int

@@ -1,11 +1,12 @@
-package main
+package app
 
 import (
-	"athena-go/internal/identity"
-	"athena-go/internal/storage/sqlite"
 	"errors"
 	"testing"
 	"time"
+
+	"athena-go/internal/identity"
+	"athena-go/internal/storage/sqlite"
 )
 
 func TestAccountLifecycle(t *testing.T) {

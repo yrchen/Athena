@@ -1,8 +1,6 @@
-package main
+package app
 
 import (
-	"athena-go/internal/legacy"
-	"athena-go/internal/storage/sqlite"
 	"context"
 	"embed"
 	"encoding/json"
@@ -16,6 +14,13 @@ import (
 	"os"
 	"time"
 
+	"athena-go/internal/board"
+	"athena-go/internal/legacy"
+	"athena-go/internal/storage/sqlite"
+	"athena-go/internal/transport/ssh"
+	telnettransport "athena-go/internal/transport/telnet"
+	"athena-go/internal/transport/web"
+
 	"golang.org/x/crypto/ssh"
 	"golang.org/x/term"
 )
@@ -23,13 +28,7 @@ import (
 //go:embed fixtures
 var fixtures embed.FS
 
-func main() {
-	if err := run(); err != nil {
-		log.Fatal(err)
-	}
-}
-
-func run() error {
+func Run() error {
 	addr := flag.String("listen", "127.0.0.1:2323", "Telnet 監聽位址")
 	database := flag.String("db", "", "SQLite 檔案路徑，省略時使用記憶體示範站")
 	demo := flag.Bool("demo", false, "以合成資料初始化新資料庫")
@@ -114,9 +113,9 @@ func run() error {
 			return err
 		}
 		defer listener.Close()
-		config := sshConfig(ctx, c, signer)
+		config := sshtransport.Config(ctx, c, signer)
 		go serveConnections("SSH", listener, 32, func(conn net.Conn) {
-			serveSSH(ctx, conn, config, c)
+			sshtransport.Serve(ctx, conn, config, c)
 		})
 	}
 
@@ -127,7 +126,7 @@ func run() error {
 		}
 		defer listener.Close()
 		web := &http.Server{
-			Handler: publicWeb(c), ReadHeaderTimeout: 5 * time.Second,
+			Handler: web.Handler(c.Reader(board.GuestAccess)), ReadHeaderTimeout: 5 * time.Second,
 			WriteTimeout: 15 * time.Second, IdleTimeout: 30 * time.Second, MaxHeaderBytes: 16 * 1024,
 		}
 		defer web.Close()
@@ -141,7 +140,7 @@ func run() error {
 
 	serveConnections("Telnet", telnet, 128, func(conn net.Conn) {
 		conn.SetDeadline(time.Now().Add(30 * time.Minute))
-		runSession(ctx, conn, c, log.Printf)
+		telnettransport.RunSession(ctx, conn, c.Reader(board.GuestAccess), log.Printf)
 	})
 	return nil
 }

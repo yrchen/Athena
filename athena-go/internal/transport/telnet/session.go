@@ -1,11 +1,6 @@
-package main
+package telnet
 
 import (
-	contentpkg "athena-go/internal/article"
-	"athena-go/internal/board"
-	"athena-go/internal/encoding"
-	"athena-go/internal/storage/sqlite"
-	termutil "athena-go/internal/terminal"
 	"bufio"
 	"context"
 	"errors"
@@ -13,7 +8,10 @@ import (
 	"io"
 	"strings"
 
-	"golang.org/x/text/encoding/traditionalchinese"
+	contentpkg "athena-go/internal/article"
+	"athena-go/internal/board"
+	"athena-go/internal/encoding"
+	termutil "athena-go/internal/terminal"
 )
 
 const (
@@ -36,10 +34,10 @@ type session struct {
 	lines        []string
 }
 
-func runSession(ctx context.Context, conn io.ReadWriter, catalog *sqlite.Catalog, report func(string, ...any)) error {
+func RunSession(ctx context.Context, conn io.ReadWriter, reader board.Reader, report func(string, ...any)) error {
 	s := session{
 		terminal: terminal{input: bufio.NewReader(conn), output: conn},
-		reader:   catalog.Reader(board.GuestAccess),
+		reader:   reader,
 		report:   report,
 	}
 	if err := s.send(iac, will, binaryTransmission, iac, will, echo, iac, will, suppressGoAhead, iac, do, suppressGoAhead); err != nil {
@@ -95,7 +93,7 @@ func runSession(ctx context.Context, conn io.ReadWriter, catalog *sqlite.Catalog
 func (s *session) write(text string) error {
 	text = strings.ReplaceAll(text, "\n", "\r\n")
 	if s.big5 {
-		encoded, err := traditionalchinese.Big5.NewEncoder().String(text)
+		encoded, err := encoding.EncodeBig5(text)
 		if err != nil {
 			return err
 		}

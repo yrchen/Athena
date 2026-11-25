@@ -1,7 +1,6 @@
 package legacy
 
 import (
-	"athena-go/internal/encoding"
 	"bytes"
 	"context"
 	"crypto/sha256"
@@ -14,6 +13,8 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+
+	"athena-go/internal/encoding"
 )
 
 const (

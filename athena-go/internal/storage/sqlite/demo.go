@@ -1,11 +1,12 @@
 package sqlite
 
 import (
-	"athena-go/internal/encoding"
 	"encoding/json"
 	"fmt"
 	"io/fs"
 	"path"
+
+	"athena-go/internal/encoding"
 )
 
 type demoArticle struct {

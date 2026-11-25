@@ -1,10 +1,11 @@
-package main
+package telnet
 
 import (
-	termutil "athena-go/internal/terminal"
 	"bufio"
 	"io"
 	"strings"
+
+	termutil "athena-go/internal/terminal"
 )
 
 const (

@@ -1,14 +1,15 @@
-package main
+package app
 
 import (
-	"athena-go/internal/article"
-	"athena-go/internal/board"
-	"athena-go/internal/storage/sqlite"
 	"errors"
 	"path/filepath"
 	"slices"
 	"testing"
 	"testing/fstest"
+
+	"athena-go/internal/article"
+	"athena-go/internal/board"
+	"athena-go/internal/storage/sqlite"
 )
 
 func TestCatalogPersistsAcrossRestart(t *testing.T) {

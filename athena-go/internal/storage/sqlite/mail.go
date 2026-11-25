@@ -1,13 +1,14 @@
 package sqlite
 
 import (
-	"athena-go/internal/article"
-	"athena-go/internal/identity"
-	"athena-go/internal/mail"
 	"context"
 	"database/sql"
 	"errors"
 	"time"
+
+	"athena-go/internal/article"
+	"athena-go/internal/identity"
+	"athena-go/internal/mail"
 )
 
 const mailSchema = `

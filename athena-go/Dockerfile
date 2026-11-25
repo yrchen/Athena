@@ -4,10 +4,9 @@ WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download
 
-COPY *.go ./
+COPY cmd ./cmd
 COPY internal ./internal
-COPY fixtures ./fixtures
-RUN CGO_ENABLED=1 go build -trimpath -o /out/athena .
+RUN CGO_ENABLED=1 go build -trimpath -o /out/athena ./cmd/athena
 
 FROM debian:bookworm-slim
 

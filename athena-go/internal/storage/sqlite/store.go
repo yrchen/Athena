@@ -1,9 +1,6 @@
 package sqlite
 
 import (
-	"athena-go/internal/article"
-	"athena-go/internal/board"
-	"athena-go/internal/identity"
 	"context"
 	"database/sql"
 	"errors"
@@ -12,6 +9,10 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+
+	"athena-go/internal/article"
+	"athena-go/internal/board"
+	"athena-go/internal/identity"
 
 	_ "github.com/mattn/go-sqlite3"
 )
