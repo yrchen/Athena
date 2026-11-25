@@ -20,3 +20,27 @@ func TestWrapUsesTerminalColumns(t *testing.T) {
 		t.Fatalf("標題截斷 %q", got)
 	}
 }
+
+func TestCurrentStyleContinuesAcrossLines(t *testing.T) {
+	got := termutil.ArticleLines("\x1b[1;33m甲\n\x1b[34m乙\n丙\x1b[22;39m\n丁")
+	want := []string{"\x1b[1;33m甲", "\x1b[1;33m\x1b[34m乙", "\x1b[1;34m丙\x1b[22;39m", "丁"}
+	if !slices.Equal(got, want) {
+		t.Fatalf("樣式 %q，預期 %q", got, want)
+	}
+}
+
+func TestAdditionalStyleContinuesAcrossLines(t *testing.T) {
+	got := termutil.ArticleLines("\x1b[11;51;53m甲\n乙\x1b[10;54;55m\n丙")
+	want := []string{"\x1b[11;51;53m甲", "\x1b[11;51;53m乙\x1b[10;54;55m", "丙"}
+	if !slices.Equal(got, want) {
+		t.Fatalf("樣式 %q，預期 %q", got, want)
+	}
+}
+
+func TestDecimalExtendedColorsContinueAcrossLines(t *testing.T) {
+	got := termutil.ArticleLines("\x1b[38;05;120m甲\n乙\x1b[48;02;1;2;3m\n丙")
+	want := []string{"\x1b[38;05;120m甲", "\x1b[38;5;120m乙\x1b[48;02;1;2;3m", "\x1b[38;5;120;48;2;1;2;3m丙"}
+	if !slices.Equal(got, want) {
+		t.Fatalf("色彩 %q，預期 %q", got, want)
+	}
+}

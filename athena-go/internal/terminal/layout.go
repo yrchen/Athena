@@ -47,24 +47,20 @@ func ClipTitle(text string, limit int) string {
 func ArticleLines(text string) []string {
 	var lines []string
 	var line strings.Builder
-	activeStyle := ""
+	var activeStyle styleState
 	used := 0
 	text = strings.TrimSuffix(text, "\n")
 	nextLine := func() {
 		lines = append(lines, line.String())
 		line.Reset()
-		line.WriteString(activeStyle)
+		line.WriteString(activeStyle.prefix())
 		used = 0
 	}
 
 	for len(text) > 0 {
 		if text[0] == 27 {
 			if style := sgr.FindString(text); style != "" {
-				if style == ResetStyle || style == "\x1b[m" {
-					activeStyle = ""
-				} else {
-					activeStyle += style
-				}
+				activeStyle.apply(style)
 				line.WriteString(style)
 				text = text[len(style):]
 				continue

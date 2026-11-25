@@ -25,6 +25,7 @@ type session struct {
 	report       func(string, ...any)
 	boards       []contentpkg.Entry
 	articles     []contentpkg.Entry
+	articleID    int64
 	articleTitle string
 	big5         bool
 	level        int
@@ -74,6 +75,11 @@ func RunSession(ctx context.Context, conn io.ReadWriter, reader board.Reader, re
 	}
 	s.boards = s.listTitles(boards, "看板")
 	for {
+		if s.level == 2 {
+			if err := s.refreshArticle(ctx); err != nil {
+				return err
+			}
+		}
 		if err := s.write(s.screen()); err != nil {
 			return err
 		}
@@ -182,24 +188,7 @@ func (s *session) navigate(ctx context.Context, pressed termutil.Key) error {
 		case pressed == termutil.KeyBack:
 			s.level = 0
 		case pressed == termutil.KeyOpen && len(s.articles) > 0:
-			entry := s.articles[s.articleIndex]
-			article, err := s.reader.Article(ctx, entry.ID)
-			if errors.Is(err, board.ErrNotFound) {
-				return s.loadArticles(ctx)
-			}
-			if err != nil {
-				return err
-			}
-			s.articleTitle = article.Title
-			body := article.Body
-			if byline := article.Byline(); byline != "" {
-				body = byline + "\n\n" + body
-			}
-			if s.big5 {
-				s.articleTitle = encoding.PrepareBig5(article.Title, fmt.Sprintf("文章 %d 標題", entry.ID), s.report)
-				body = encoding.PrepareBig5(body, fmt.Sprintf("文章 %d 內文", entry.ID), s.report)
-			}
-			s.lines = termutil.ArticleLines(body)
+			s.articleID = s.articles[s.articleIndex].ID
 			s.page = 0
 			s.level = 2
 		default:
@@ -208,7 +197,8 @@ func (s *session) navigate(ctx context.Context, pressed termutil.Key) error {
 	case 2:
 		switch pressed {
 		case termutil.KeyBack:
-			s.level = 1
+			s.clearArticle()
+			return s.loadArticles(ctx)
 		case termutil.KeyDown, termutil.KeyNextPage, termutil.KeyOpen:
 			s.page = min(s.page+1, s.lastPage())
 		case termutil.KeyUp, termutil.KeyPrevPage:
@@ -216,6 +206,38 @@ func (s *session) navigate(ctx context.Context, pressed termutil.Key) error {
 		}
 	}
 	return nil
+}
+
+// refreshArticle uses the same guest read contract on every article redraw.
+func (s *session) refreshArticle(ctx context.Context) error {
+	article, err := s.reader.Article(ctx, s.articleID)
+	if errors.Is(err, board.ErrNotFound) {
+		s.clearArticle()
+		return s.loadArticles(ctx)
+	}
+	if err != nil {
+		return err
+	}
+	s.articleTitle = article.Title
+	body := article.Body
+	if byline := article.Byline(); byline != "" {
+		body = byline + "\n\n" + body
+	}
+	if s.big5 {
+		s.articleTitle = encoding.PrepareBig5(article.Title, fmt.Sprintf("文章 %d 標題", s.articleID), s.report)
+		body = encoding.PrepareBig5(body, fmt.Sprintf("文章 %d 內文", s.articleID), s.report)
+	}
+	s.lines = termutil.ArticleLines(body)
+	s.page = min(s.page, s.lastPage())
+	return nil
+}
+
+func (s *session) clearArticle() {
+	s.articleID = 0
+	s.articleTitle = ""
+	s.lines = nil
+	s.page = 0
+	s.level = 1
 }
 
 func move(index, total int, pressed termutil.Key) int {
