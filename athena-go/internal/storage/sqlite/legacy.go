@@ -32,8 +32,11 @@ func (c *Catalog) ImportLegacy(ctx context.Context, directory, format string, se
 	err := c.write(ctx, func(tx *sql.Tx) error {
 		var boardID int64
 		var scanErr error
-		report, scanErr = legacy.Scan(directory, format, selected, func(board legacy.Board) error {
+		report, scanErr = legacy.ScanWithArchive(directory, format, selected, func(board legacy.Board) error {
 			err := tx.QueryRowContext(ctx, "SELECT board_id FROM legacy_boards WHERE name = ?", board.Name).Scan(&boardID)
+			if err == nil {
+				return importBoardMetadata(ctx, tx, board, boardID, false)
+			}
 			if !errors.Is(err, sql.ErrNoRows) {
 				return err
 			}
@@ -42,7 +45,10 @@ func (c *Catalog) ImportLegacy(ctx context.Context, directory, format string, se
 				return err
 			}
 			_, err = tx.ExecContext(ctx, "INSERT INTO legacy_boards VALUES (?,?,?)", board.Name, boardID, board.Position)
-			return err
+			if err != nil {
+				return err
+			}
+			return importBoardMetadata(ctx, tx, board, boardID, true)
 		}, func(boardName string, article legacy.Article, progress *legacy.Report) error {
 			var prior []byte
 			err := tx.QueryRowContext(ctx, "SELECT digest FROM legacy_articles WHERE board_name = ? AND filename = ?", boardName, article.Filename).Scan(&prior)
@@ -68,11 +74,16 @@ INSERT INTO articles (board_id,title,body,author_name,created_at) VALUES (?,?,?,
 				progress.Imported++
 			}
 			return err
+		}, func(name string, folder legacy.ArchiveFolder, report *legacy.Report) error {
+			return importArchiveFolder(ctx, tx, name, boardID, folder)
+		}, func(name string, item legacy.ArchiveArticle, report *legacy.Report) error {
+			return importArchiveArticle(ctx, tx, name, boardID, item, report)
 		})
 		return scanErr
 	})
 	if err != nil {
 		report.Imported = 0
+		report.ArchiveImported = 0
 	}
 	return report, err
 }

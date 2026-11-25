@@ -37,19 +37,25 @@ type Diagnostic struct {
 }
 
 type Report struct {
-	Readable       int          `json:"readable"`
-	Missing        int          `json:"missing"`
-	DecodingErrors int          `json:"decoding_errors"`
-	Skipped        int          `json:"skipped"`
-	Imported       int          `json:"imported"`
-	Existing       int          `json:"existing"`
-	Diagnostics    []Diagnostic `json:"diagnostics,omitempty"`
+	Readable        int          `json:"readable"`
+	Missing         int          `json:"missing"`
+	DecodingErrors  int          `json:"decoding_errors"`
+	Skipped         int          `json:"skipped"`
+	Imported        int          `json:"imported"`
+	Existing        int          `json:"existing"`
+	ArchiveFolders  int          `json:"archive_folders"`
+	ArchiveReadable int          `json:"archive_readable"`
+	ArchiveImported int          `json:"archive_imported"`
+	ArchiveExisting int          `json:"archive_existing"`
+	Diagnostics     []Diagnostic `json:"diagnostics,omitempty"`
 }
 
 type Board struct {
-	Name     string
-	Title    string
-	Position int
+	Name                            string
+	Title                           string
+	RawTitle, Category, Description string
+	Flags, MaxPosts, MaxAge         uint32
+	Position                        int
 }
 
 type Article struct {
@@ -113,6 +119,10 @@ func readLegacyFile(root *os.Root, name string, limit int64) ([]byte, error) {
 }
 
 func Scan(directory, format string, selected []string, onBoard func(Board) error, onArticle func(string, Article, *Report) error) (Report, error) {
+	return ScanWithArchive(directory, format, selected, onBoard, onArticle, nil, nil)
+}
+
+func ScanWithArchive(directory, format string, selected []string, onBoard func(Board) error, onArticle func(string, Article, *Report) error, onFolder func(string, ArchiveFolder, *Report) error, onArchiveArticle func(string, ArchiveArticle, *Report) error) (Report, error) {
 	var r Report
 	if format != FormatI386 || len(selected) == 0 {
 		return r, fmt.Errorf("請指定 -legacy-format %s 與至少一個已確認公開的看板名稱", FormatI386)
@@ -164,8 +174,9 @@ func Scan(directory, format string, selected []string, onBoard func(Board) error
 			r.Note(index, "文章索引長度不符合指定格式")
 			continue
 		}
+		metadata := boardMetadata(&r, record, name, boardTitle, offset)
 		if onBoard != nil {
-			if err := onBoard(Board{name, boardTitle, offset / legacyBoardSize}); err != nil {
+			if err := onBoard(metadata); err != nil {
 				return r, err
 			}
 		}
@@ -200,6 +211,9 @@ func Scan(directory, format string, selected []string, onBoard func(Board) error
 					return r, err
 				}
 			}
+		}
+		if err := scanArchive(root, name, &r, onFolder, onArchiveArticle); err != nil {
+			return r, err
 		}
 	}
 	for _, name := range selected {

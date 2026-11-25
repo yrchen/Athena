@@ -92,3 +92,84 @@ func TestLegacyPreflightAndIdempotentImport(t *testing.T) {
 		t.Fatalf("archived article %+v %v", first, err)
 	}
 }
+
+func TestLegacyMetadataAndArchiveImport(t *testing.T) {
+	dir := t.TempDir()
+	ctx := t.Context()
+	put := func(name string, data []byte) {
+		t.Helper()
+		file := filepath.Join(dir, name)
+		if err := os.MkdirAll(filepath.Dir(file), 0700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(file, data, 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	encode := func(text string) []byte {
+		t.Helper()
+		data, err := traditionalchinese.Big5.NewEncoder().String(text)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return []byte(data)
+	}
+	record := make([]byte, 512)
+	copy(record[:13], "Public")
+	copy(record[13:62], encode("合成 ◎ 公開討論"))
+	copy(record[184:264], encode("合成說明"))
+	put(".BOARDS", record)
+	header := func(name, title string) []byte {
+		data := make([]byte, 128)
+		copy(data[:32], name)
+		copy(data[34:48], "reader")
+		copy(data[54:127], encode(title))
+		return data
+	}
+	put("boards/Public/.LIST", header("M.946684800.A", "合成主文"))
+	put("boards/Public/M.946684800.A", encode("合成原始內文"))
+	put("man/boards/Public/.DIR", header("D1A", "◆ 合成分類"))
+	put("man/boards/Public/D1A/.DIR", append(header("M.946684801.A", "◇ 合成主文"), header("M.946684802.A", "◇ 合成舊精華")...))
+	put("man/boards/Public/D1A/M.946684801.A", encode("合成原始內文"))
+	put("man/boards/Public/D1A/M.946684802.A", encode("合成獨立精華"))
+	c, err := openStation(ctx, "", nil, t.Logf)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	report, err := legacy.Scan(dir, legacy.FormatI386, []string{"Public"}, nil, nil)
+	if err != nil || report.ArchiveReadable != 2 || report.ArchiveFolders != 2 {
+		t.Fatalf("preflight %+v %v", report, err)
+	}
+	for i := 0; i < 2; i++ {
+		report, err = c.ImportLegacy(ctx, dir, legacy.FormatI386, []string{"Public"})
+		if err != nil || report.ArchiveImported != 2*(1-i) {
+			t.Fatalf("import %d %+v %v", i, report, err)
+		}
+	}
+	guest := c.GuestReader()
+	details, err := guest.BoardDetails(ctx, 1)
+	if err != nil || details.Name != "Public" || details.Title != "公開討論" || details.Category != "合成" || details.Description != "合成說明" {
+		t.Fatalf("metadata %+v %v", details, err)
+	}
+	entries, err := guest.Articles(ctx, 1)
+	if err != nil || len(entries) != 1 || entries[0].ID != 1 {
+		t.Fatalf("regular list %+v %v", entries, err)
+	}
+	roots, err := guest.ArchiveFolders(ctx, 1, 0)
+	if err != nil || len(roots) != 1 {
+		t.Fatalf("root %+v %v", roots, err)
+	}
+	child, err := guest.ArchiveFolders(ctx, 1, roots[0].ID)
+	if err != nil || len(child) != 1 || child[0].Title != "合成分類" {
+		t.Fatalf("child %+v %v", child, err)
+	}
+	archived, err := guest.ArchiveItems(ctx, 1, child[0].ID)
+	if err != nil || len(archived) != 2 || archived[0].ID != 1 {
+		t.Fatalf("archive %+v %v", archived, err)
+	}
+	standalone, err := guest.Article(ctx, archived[1].ID)
+	if err != nil || standalone.Body != "合成獨立精華" {
+		t.Fatalf("standalone %+v %v", standalone, err)
+	}
+}
