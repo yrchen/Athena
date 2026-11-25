@@ -58,9 +58,25 @@ func (article Article) Byline() string {
 	return author
 }
 
-func ValidatePost(replyTo int64, title, body string) error {
+func validatePost(replyTo int64, title, body string) error {
 	if !ValidBody(body) || (replyTo == 0 && !ValidTitle(title)) {
 		return ErrInvalidText
 	}
 	return nil
 }
+
+type Repository interface {
+	AppendArticle(context.Context, identity.Principal, int64, int64, string, string) (int64, error)
+}
+type Service struct{ store Repository }
+
+func New(store Repository) Service { return Service{store: store} }
+func (s Service) Post(ctx context.Context, p identity.Principal, boardID, replyTo int64, title, body string) (int64, error) {
+	if err := validatePost(replyTo, title, body); err != nil {
+		return 0, err
+	}
+	return s.store.AppendArticle(ctx, p, boardID, replyTo, title, body)
+}
+func ReplyTitle(title string) string { return "Re: " + title }
+
+var _ Writer = Service{}

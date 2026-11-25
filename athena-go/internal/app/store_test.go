@@ -9,12 +9,11 @@ import (
 
 	"athena-go/internal/article"
 	"athena-go/internal/board"
-	"athena-go/internal/storage/sqlite"
 )
 
 func TestCatalogPersistsAcrossRestart(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "看板 #1?.sqlite")
-	first, err := sqlite.Open(t.Context(), path, fixtures, t.Logf)
+	first, err := openStation(t.Context(), path, fixtures, t.Logf)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -22,7 +21,7 @@ func TestCatalogPersistsAcrossRestart(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	reopened, err := sqlite.Open(t.Context(), path, fixtures, t.Logf)
+	reopened, err := openStation(t.Context(), path, fixtures, t.Logf)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -64,7 +63,7 @@ func TestCatalogReadAccess(t *testing.T) {
 		]`)},
 		"fixtures/content.txt": {Data: []byte("合成文章內容")},
 	}
-	catalog, err := sqlite.Open(t.Context(), "", demo, t.Logf)
+	catalog, err := openStation(t.Context(), "", demo, t.Logf)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -117,12 +116,12 @@ func TestCatalogMigrationRollsBackOnFailedSeed(t *testing.T) {
 	brokenDemo := fstest.MapFS{
 		"fixtures/boards.json": {Data: []byte(`[{"title":"測試板","public":true,"articles":[{"title":"缺少內文","file":"missing.txt","encoding":"UTF-8"}]}]`)},
 	}
-	catalog, err := sqlite.Open(t.Context(), path, brokenDemo, t.Logf)
+	catalog, err := openStation(t.Context(), path, brokenDemo, t.Logf)
 	if err == nil {
 		catalog.Close()
 		t.Fatal("缺少文章內文時，示範資料初始化應失敗")
 	}
-	catalog, err = sqlite.Open(t.Context(), path, fixtures, t.Logf)
+	catalog, err = openStation(t.Context(), path, fixtures, t.Logf)
 	if err != nil {
 		t.Fatalf("失敗的初始化應可從同一資料庫重新執行: %v", err)
 	}

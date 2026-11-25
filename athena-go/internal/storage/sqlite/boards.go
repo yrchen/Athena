@@ -8,7 +8,6 @@ import (
 
 	"athena-go/internal/administration"
 	"athena-go/internal/article"
-	"athena-go/internal/board"
 	"athena-go/internal/identity"
 )
 
@@ -34,9 +33,9 @@ CREATE TABLE moderation_log (
 CREATE INDEX moderation_article ON moderation_log(article_id);
 `
 
-func (c *Catalog) CreateBoard(ctx context.Context, p identity.Principal, title string, public bool) (int64, error) {
-	if err := board.ValidateCreation(p, title); err != nil {
-		return 0, err
+func (c *Catalog) InsertBoard(ctx context.Context, p identity.Principal, title string, public bool) (int64, error) {
+	if !p.Staff {
+		return 0, identity.ErrDenied
 	}
 	var id int64
 	err := c.write(ctx, func(tx *sql.Tx) error {
@@ -48,7 +47,7 @@ func (c *Catalog) CreateBoard(ctx context.Context, p identity.Principal, title s
 	return id, err
 }
 
-func (c *Catalog) AssignModerator(ctx context.Context, p identity.Principal, boardID int64, name string) error {
+func (c *Catalog) AddModerator(ctx context.Context, p identity.Principal, boardID int64, name string) error {
 	if !p.Staff {
 		return identity.ErrDenied
 	}
@@ -70,10 +69,7 @@ SELECT accounts.id FROM accounts, boards WHERE accounts.name = ? AND boards.id =
 	})
 }
 
-func (c *Catalog) Post(ctx context.Context, p identity.Principal, boardID, replyTo int64, title, body string) (int64, error) {
-	if err := article.ValidatePost(replyTo, title, body); err != nil {
-		return 0, err
-	}
+func (c *Catalog) AppendArticle(ctx context.Context, p identity.Principal, boardID, replyTo int64, title, body string) (int64, error) {
 	var id int64
 	err := c.write(ctx, func(tx *sql.Tx) error {
 		if err := c.checkSession(ctx, tx, p); err != nil {
@@ -86,7 +82,7 @@ func (c *Catalog) Post(ctx context.Context, p identity.Principal, boardID, reply
 		} else {
 			err = tx.QueryRowContext(ctx, `
 SELECT board_id, title FROM articles WHERE id = ? AND reply_to IS NULL AND hidden = 0`, replyTo).Scan(&boardID, &title)
-			title = "Re: " + title
+			title = article.ReplyTitle(title)
 			parent = sql.NullInt64{Int64: replyTo, Valid: true}
 		}
 		if errors.Is(err, sql.ErrNoRows) {
@@ -102,10 +98,7 @@ VALUES (?,?,?,?,?,?,?) RETURNING id`, boardID, title, body, p.ID, p.Name, time.N
 	return id, err
 }
 
-func (c *Catalog) Moderate(ctx context.Context, p identity.Principal, articleID int64, hidden bool, reason string) error {
-	if err := administration.ValidateReason(reason); err != nil {
-		return err
-	}
+func (c *Catalog) SetModeration(ctx context.Context, p identity.Principal, articleID int64, hidden bool, reason string) error {
 	return c.write(ctx, func(tx *sql.Tx) error {
 		if err := c.checkSession(ctx, tx, p); err != nil {
 			return err

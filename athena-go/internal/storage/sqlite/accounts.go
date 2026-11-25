@@ -2,17 +2,11 @@ package sqlite
 
 import (
 	"context"
-	"crypto/rand"
-	"crypto/sha256"
 	"database/sql"
-	"encoding/hex"
 	"errors"
-	"strings"
 	"time"
 
 	"athena-go/internal/identity"
-
-	"golang.org/x/crypto/bcrypt"
 )
 
 const accountSchema = `
@@ -34,16 +28,9 @@ type rowQuery interface {
 	QueryRowContext(context.Context, string, ...any) *sql.Row
 }
 
-func (c *Catalog) Bootstrap(ctx context.Context, name, password string) (identity.Principal, error) {
-	if !identity.ValidAccountName(name) {
-		return identity.Principal{}, identity.ErrCredentials
-	}
-	hash, err := identity.PasswordHash(password)
-	if err != nil {
-		return identity.Principal{}, err
-	}
+func (c *Catalog) CreateFirstAccount(ctx context.Context, name string, hash []byte) (identity.Principal, error) {
 	var p identity.Principal
-	err = c.write(ctx, func(tx *sql.Tx) error {
+	err := c.write(ctx, func(tx *sql.Tx) error {
 		return tx.QueryRowContext(ctx, `
 INSERT INTO accounts(name,password_hash,staff)
 SELECT ?,?,1 WHERE NOT EXISTS (SELECT 1 FROM accounts)
@@ -55,19 +42,13 @@ RETURNING id, generation, name, staff`, name, hash).Scan(&p.ID, &p.Generation, &
 	return p, err
 }
 
-func (c *Catalog) Authenticate(ctx context.Context, name, password string) (identity.Principal, error) {
+func (c *Catalog) Credentials(ctx context.Context, name string) (identity.Principal, []byte, error) {
 	var p identity.Principal
 	var hash []byte
-	if !identity.ValidAccountName(name) || len(password) > 72 {
-		return p, identity.ErrCredentials
-	}
 	err := c.db.QueryRowContext(ctx, `
 SELECT id,generation,name,staff,password_hash FROM accounts WHERE name = ?`, name).
 		Scan(&p.ID, &p.Generation, &p.Name, &p.Staff, &hash)
-	if err != nil || bcrypt.CompareHashAndPassword(hash, []byte(password)) != nil {
-		return identity.Principal{}, identity.ErrCredentials
-	}
-	return p, c.checkSession(ctx, c.db, p)
+	return p, hash, err
 }
 
 func (c *Catalog) checkSession(ctx context.Context, q rowQuery, p identity.Principal) error {
@@ -80,27 +61,19 @@ SELECT 1 FROM accounts WHERE id = ? AND generation = ? AND staff = ?`, p.ID, p.G
 	return err
 }
 
-func (c *Catalog) IssueCode(ctx context.Context, p identity.Principal, account string, now time.Time) (string, error) {
+func (c *Catalog) SaveCode(ctx context.Context, p identity.Principal, account string, digest [32]byte, now, expiresAt time.Time) error {
 	if !p.Staff {
-		return "", identity.ErrDenied
+		return identity.ErrDenied
 	}
-	var secret [32]byte
-	if _, err := rand.Read(secret[:]); err != nil {
-		return "", err
-	}
-	code := hex.EncodeToString(secret[:])
-	digest := sha256.Sum256([]byte(code))
-	err := c.write(ctx, func(tx *sql.Tx) error {
+	return c.write(ctx, func(tx *sql.Tx) error {
 		if err := c.checkSession(ctx, tx, p); err != nil {
 			return err
 		}
 		var accountID sql.NullInt64
-		lifetime := 24 * time.Hour
 		if account != "" {
 			if err := tx.QueryRowContext(ctx, "SELECT id FROM accounts WHERE name = ?", account).Scan(&accountID); err != nil {
 				return err
 			}
-			lifetime = 30 * time.Minute
 			if _, err := tx.ExecContext(ctx, "DELETE FROM account_codes WHERE account_id = ?", accountID); err != nil {
 				return err
 			}
@@ -108,30 +81,14 @@ func (c *Catalog) IssueCode(ctx context.Context, p identity.Principal, account s
 		if _, err := tx.ExecContext(ctx, "DELETE FROM account_codes WHERE expires_at <= ?", now.Unix()); err != nil {
 			return err
 		}
-		_, err := tx.ExecContext(ctx, "INSERT INTO account_codes VALUES (?,?,?)", digest[:], accountID, now.Add(lifetime).Unix())
+		_, err := tx.ExecContext(ctx, "INSERT INTO account_codes VALUES (?,?,?)", digest[:], accountID, expiresAt.Unix())
 		return err
 	})
-	if err != nil {
-		return "", err
-	}
-	return code, nil
 }
 
-func (c *Catalog) Redeem(ctx context.Context, reset bool, name, password, code string, now time.Time) (identity.Principal, error) {
-	if !identity.ValidAccountName(name) || len(code) != 64 {
-		return identity.Principal{}, identity.ErrCredentials
-	}
-	code = strings.ToLower(code)
-	if _, err := hex.DecodeString(code); err != nil {
-		return identity.Principal{}, identity.ErrCredentials
-	}
-	hash, err := identity.PasswordHash(password)
-	if err != nil {
-		return identity.Principal{}, err
-	}
-	digest := sha256.Sum256([]byte(code))
+func (c *Catalog) ConsumeCode(ctx context.Context, reset bool, name string, hash []byte, digest [32]byte, now time.Time) (identity.Principal, error) {
 	var p identity.Principal
-	err = c.write(ctx, func(tx *sql.Tx) error {
+	err := c.write(ctx, func(tx *sql.Tx) error {
 		var target sql.NullInt64
 		if err := tx.QueryRowContext(ctx, `
 DELETE FROM account_codes WHERE digest = ? AND expires_at > ? RETURNING account_id`, digest[:], now.Unix()).Scan(&target); err != nil {

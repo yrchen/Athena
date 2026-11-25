@@ -12,7 +12,6 @@ import (
 	"time"
 
 	"athena-go/internal/board"
-	"athena-go/internal/storage/sqlite"
 	"athena-go/internal/transport/telnet"
 
 	"golang.org/x/text/encoding/traditionalchinese"
@@ -20,7 +19,7 @@ import (
 
 func TestGuestReadsBig5Article(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "athena.sqlite")
-	catalog, err := sqlite.Open(t.Context(), path, fixtures, t.Logf)
+	catalog, err := openStation(t.Context(), path, fixtures, t.Logf)
 	if err != nil {
 		t.Fatal(err)
 	}

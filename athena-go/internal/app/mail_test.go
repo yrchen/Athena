@@ -7,12 +7,11 @@ import (
 
 	"athena-go/internal/article"
 	"athena-go/internal/identity"
-	"athena-go/internal/storage/sqlite"
 )
 
 func TestPrivateInboxAndMailLimits(t *testing.T) {
 	ctx := t.Context()
-	c, err := sqlite.Open(ctx, "", nil, t.Logf)
+	c, err := openStation(ctx, "", nil, t.Logf)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -10,10 +10,9 @@ import (
 	"athena-go/internal/article"
 	boardpkg "athena-go/internal/board"
 	"athena-go/internal/identity"
-	"athena-go/internal/storage/sqlite"
 )
 
-func addTestMember(t *testing.T, c *sqlite.Catalog, op identity.Principal, name string) identity.Principal {
+func addTestMember(t *testing.T, c *station, op identity.Principal, name string) identity.Principal {
 	t.Helper()
 	code, err := c.IssueCode(t.Context(), op, "", time.Now())
 	if err != nil {
@@ -29,7 +28,7 @@ func addTestMember(t *testing.T, c *sqlite.Catalog, op identity.Principal, name 
 func TestModerationPreservesThreadAndScope(t *testing.T) {
 	ctx := t.Context()
 	database := filepath.Join(t.TempDir(), "athena.sqlite")
-	c, err := sqlite.Open(ctx, database, nil, t.Logf)
+	c, err := openStation(ctx, database, nil, t.Logf)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -97,7 +96,7 @@ func TestModerationPreservesThreadAndScope(t *testing.T) {
 	if err := c.Close(); err != nil {
 		t.Fatal(err)
 	}
-	c, err = sqlite.Open(ctx, database, nil, t.Logf)
+	c, err = openStation(ctx, database, nil, t.Logf)
 	if err != nil {
 		t.Fatal(err)
 	}

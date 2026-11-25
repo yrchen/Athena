@@ -111,6 +111,8 @@ test -z "$(gofmt -l cmd internal)"
 python3 tests/docker_smoke.py
 ```
 
+若已有基準版的本機映像，另可使用 `python3 tests/docker_smoke.py --baseline-image <image>`，先由基準映像建立資料，再切換至新映像使用相同資料卷。
+
 此測試使用獨立映像名稱、Compose 專案及臨時資料卷；以合成帳號與文章驗收空站、Big5/UTF-8 Telnet、Web、SSH 註冊與發文、站內信、備份及容器重建後的 SQLite 資料與主機金鑰。測試只清理自己的容器與資料卷，不會停止或重用展示服務。
 
 [第一版的範圍與決策](../docs/adr/0001-go-telnet-first-milestone.md)

@@ -23,10 +23,7 @@ CREATE TABLE private_mail (
 CREATE INDEX private_mail_inbox ON private_mail(recipient_id,id);
 `
 
-func (c *Catalog) SendMail(ctx context.Context, p identity.Principal, recipient, subject, body string) (int64, error) {
-	if err := mail.ValidateMessage(subject, body); err != nil {
-		return 0, err
-	}
+func (c *Catalog) DeliverMail(ctx context.Context, p identity.Principal, recipient, subject, body string) (int64, error) {
 	var id int64
 	err := c.write(ctx, func(tx *sql.Tx) error {
 		if err := c.checkSession(ctx, tx, p); err != nil {

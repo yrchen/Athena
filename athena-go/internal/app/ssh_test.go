@@ -10,13 +10,12 @@ import (
 	"testing"
 	"time"
 
-	"athena-go/internal/storage/sqlite"
 	"athena-go/internal/transport/ssh"
 
 	"golang.org/x/crypto/ssh"
 )
 
-func testSSH(t *testing.T, c *sqlite.Catalog) func(string, ssh.AuthMethod) (*ssh.Client, error) {
+func testSSH(t *testing.T, c *station) func(string, ssh.AuthMethod) (*ssh.Client, error) {
 	t.Helper()
 	_, secret, err := ed25519.GenerateKey(rand.Reader)
 	if err != nil {
@@ -112,7 +111,7 @@ func (term *testConsole) send(text string) {
 
 func TestSSHInviteResetAndMemberConsole(t *testing.T) {
 	ctx := t.Context()
-	c, err := sqlite.Open(ctx, "", fixtures, t.Logf)
+	c, err := openStation(ctx, "", fixtures, t.Logf)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -168,7 +167,7 @@ func TestSSHInviteResetAndMemberConsole(t *testing.T) {
 
 func TestSSHBoardAndMailCommands(t *testing.T) {
 	ctx := t.Context()
-	c, err := sqlite.Open(ctx, "", nil, t.Logf)
+	c, err := openStation(ctx, "", nil, t.Logf)
 	if err != nil {
 		t.Fatal(err)
 	}

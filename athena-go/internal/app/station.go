@@ -1,0 +1,50 @@
+package app
+
+import (
+	"context"
+	"io"
+	"io/fs"
+
+	"athena-go/internal/administration"
+	"athena-go/internal/article"
+	"athena-go/internal/board"
+	"athena-go/internal/identity"
+	"athena-go/internal/legacy"
+	"athena-go/internal/mail"
+	"athena-go/internal/storage/sqlite"
+)
+
+type accountOperations interface {
+	identity.Accounts
+	Bootstrap(context.Context, string, string) (identity.Principal, error)
+}
+
+// station assembles the domain services and the read/maintenance adapters;
+// transports receive only their own domain contracts.
+type station struct {
+	accountOperations
+	board.Catalog
+	board.Manager
+	article.Writer
+	administration.Moderation
+	mail.Mailbox
+	legacy.Importer
+	io.Closer
+}
+
+func openStation(ctx context.Context, file string, demo fs.FS, report func(string, ...any)) (*station, error) {
+	store, err := sqlite.Open(ctx, file, demo, report)
+	if err != nil {
+		return nil, err
+	}
+	return &station{
+		accountOperations: identity.New(store),
+		Catalog:           store,
+		Manager:           board.New(store),
+		Writer:            article.New(store),
+		Moderation:        administration.New(store),
+		Mailbox:           mail.New(store),
+		Importer:          store,
+		Closer:            store,
+	}, nil
+}

@@ -32,7 +32,7 @@ type Manager interface {
 	AssignModerator(context.Context, identity.Principal, int64, string) error
 }
 
-func ValidateCreation(p identity.Principal, title string) error {
+func validateCreation(p identity.Principal, title string) error {
 	if !p.Staff {
 		return identity.ErrDenied
 	}
@@ -41,3 +41,25 @@ func ValidateCreation(p identity.Principal, title string) error {
 	}
 	return nil
 }
+
+type Repository interface {
+	InsertBoard(context.Context, identity.Principal, string, bool) (int64, error)
+	AddModerator(context.Context, identity.Principal, int64, string) error
+}
+type Service struct{ store Repository }
+
+func New(store Repository) Service { return Service{store: store} }
+func (s Service) CreateBoard(ctx context.Context, p identity.Principal, title string, public bool) (int64, error) {
+	if err := validateCreation(p, title); err != nil {
+		return 0, err
+	}
+	return s.store.InsertBoard(ctx, p, title, public)
+}
+func (s Service) AssignModerator(ctx context.Context, p identity.Principal, boardID int64, name string) error {
+	if !p.Staff {
+		return identity.ErrDenied
+	}
+	return s.store.AddModerator(ctx, p, boardID, name)
+}
+
+var _ Manager = Service{}

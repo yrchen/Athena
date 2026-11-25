@@ -61,7 +61,7 @@ PRAGMA user_version = 1;`); err != nil {
 		t.Fatalf("pre-upgrade snapshot version %d: %v", version, err)
 	}
 
-	upgraded, err := sqlite.Open(ctx, source, nil, t.Logf)
+	upgraded, err := openStation(ctx, source, nil, t.Logf)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -86,7 +86,7 @@ PRAGMA user_version = 1;`); err != nil {
 	if err := os.WriteFile(restoredFile, image, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	restored, err := sqlite.Open(ctx, restoredFile, nil, t.Logf)
+	restored, err := openStation(ctx, restoredFile, nil, t.Logf)
 	if err != nil {
 		t.Fatal(err)
 	}

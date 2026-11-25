@@ -64,7 +64,7 @@ func Run() error {
 	if *demo || *database == "" {
 		seed = fixtures
 	}
-	c, err := sqlite.Open(ctx, *database, seed, log.Printf)
+	c, err := openStation(ctx, *database, seed, log.Printf)
 	if err != nil {
 		return err
 	}

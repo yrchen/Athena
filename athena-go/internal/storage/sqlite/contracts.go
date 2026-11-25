@@ -11,12 +11,12 @@ import (
 
 // Verify the storage adapter satisfies the domain contracts at compile time.
 var (
-	_ identity.Accounts         = (*Catalog)(nil)
+	_ identity.Repository       = (*Catalog)(nil)
 	_ board.Catalog             = (*Catalog)(nil)
-	_ board.Manager             = (*Catalog)(nil)
-	_ article.Writer            = (*Catalog)(nil)
-	_ administration.Moderation = (*Catalog)(nil)
-	_ mail.Mailbox              = (*Catalog)(nil)
+	_ board.Repository          = (*Catalog)(nil)
+	_ article.Repository        = (*Catalog)(nil)
+	_ administration.Repository = (*Catalog)(nil)
+	_ mail.Repository           = (*Catalog)(nil)
 	_ legacy.Importer           = (*Catalog)(nil)
 	_ board.Reader              = catalogReader{}
 )

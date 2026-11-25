@@ -13,8 +13,8 @@
 ## R02–R06 — 重構後回歸
 
 - R02：編碼、80×24 排版與按鍵解析移入純邏輯套件，既有雙編碼、ANSI、全半形、翻頁測試維持。
-- R03–R04：SQLite migration 仍為 5；原交易及 SQL 可見性條件保留；通過舊版 migration／rollback、帳號、板務、站內信、舊站預檢匯入及備份還原測試。
+- R03–R04：SQLite migration 仍為 5；領域服務負責非儲存規則（含驗證碼生命週期）；SQLite 原交易及 SQL 可見性條件保留；通過舊版 migration／rollback、帳號、板務、站內信、舊站預檢匯入及備份還原測試。
 - R05：獨立 `cmd/athena`、app、Telnet／SSH／Web；Dockerfile、CI 及操作文件同步。Go package 無循環相依；領域與 transport 不匯入 SQLite 或 database/sql。
-- R06：可重現的 [Docker smoke](../athena-go/tests/docker_smoke.py) 使用隔離專案與合成資料，驗收兩種 Telnet 編碼、Web、OpenSSH、邀請註冊、發文、站內信及 backup/check；重建後文章、會員、信件與 SSH 主機金鑰保留。原生 ARM64 已通過。未執行 AMD64 容器、真實備份、人工畫面驗收或正式部署。
+- R06：可重現的 [Docker smoke](../athena-go/tests/docker_smoke.py) 使用隔離專案與合成資料，驗收兩種 Telnet 編碼、Web、OpenSSH、邀請註冊、發文、站內信及 backup/check；重建後文章、會員、信件與 SSH 主機金鑰保留。原生 ARM64 已通過中間版本；腳本另支援 `--baseline-image` 實際驗證既有 volume 跨映像升級。未執行真實備份、人工畫面驗收或正式部署。最終 SHA 與架構別結果記錄於 MR。
 - #17、#18 為既有問題，仍是獨立待修議題，未混入 M1 純重構。
 - 最終提交的本機與 GitLab CI 證據記錄於對應 issue／MR，避免將重構前或中間 SHA 的結果當成最終驗收。

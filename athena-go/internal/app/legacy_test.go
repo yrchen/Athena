@@ -8,7 +8,6 @@ import (
 
 	"athena-go/internal/board"
 	"athena-go/internal/legacy"
-	"athena-go/internal/storage/sqlite"
 
 	"golang.org/x/text/encoding/traditionalchinese"
 )
@@ -52,7 +51,7 @@ func TestLegacyPreflightAndIdempotentImport(t *testing.T) {
 	put("boards/Public/.LIST", index)
 	put("boards/Public/M.946684800.A", encode("早期文章"))
 	put("boards/Public/M.946684802.A", append(encode("後續文章"), 0x81))
-	c, err := sqlite.Open(t.Context(), "", nil, t.Logf)
+	c, err := openStation(t.Context(), "", nil, t.Logf)
 	if err != nil {
 		t.Fatal(err)
 	}

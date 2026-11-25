@@ -18,14 +18,15 @@ flowchart LR
     SSH --> TERM
     TEL --> READ[board.Reader 訪客唯讀]
     WEB --> READ
-    SSH --> CORE[identity / board / article / mail / administration]
+    APP --> CORE[identity / board / article / mail / administration services]
+    SSH --> CORE
     SQL --> READ
     SQL --> CORE
     SQL --> LEG
     SQL --> DB[(SQLite)]
 ```
 
-箭頭表示程式組裝或 package 相依；SQLite 實作領域契約，並保留原有交易、可見性 SQL、工作階段重新檢查及 migration。領域型別、驗證與介面不依賴具體儲存或 transport。
+箭頭表示程式組裝或 package 相依；app 組裝獨立領域服務，領域服務執行帳號、認證碼生命週期、發文、板務與信件輸入規則，再透過各 Repository 契約呼叫 SQLite。SQLite 保留原有交易、可見性 SQL、工作階段重新檢查及 migration；儲存狀態相關的條件與寫入保持在同一交易中。領域型別、服務、驗證與介面不依賴具體儲存或 transport。
 
 ### 程式入口與模組
 
@@ -36,7 +37,7 @@ flowchart LR
 | SSH | [transport/ssh](internal/transport/ssh/ssh.go) 連接認證及會員操作，以狹窄的領域介面作為 Backend。 |
 | Web | [transport/web](internal/transport/web/web.go) 建立公開閱讀路由與 HTML 模板，只接受訪客 Reader。 |
 | 終端與編碼 | [terminal](internal/terminal/layout.go)、[encoding](internal/encoding/encoding.go)，不依賴網路、SQL 或 app。 |
-| 領域契約與驗證 | [identity](internal/identity/identity.go)、[board](internal/board/board.go)、[article](internal/article/article.go)、[mail](internal/mail/mail.go)、[administration](internal/administration/moderation.go)。 |
+| 領域服務、契約與驗證 | [identity](internal/identity/identity.go)、[board](internal/board/board.go)、[article](internal/article/article.go)、[mail](internal/mail/mail.go)、[administration](internal/administration/moderation.go)。 |
 | 資料庫與交易 | [storage/sqlite](internal/storage/sqlite/store.go) 開啟資料庫、執行 migration 並實作查詢及交易；`PRAGMA user_version` 維持 5。 |
 | 舊站匯入與維運 | [legacy](internal/legacy/legacy.go) 唯讀掃描；[匯入 adapter](internal/storage/sqlite/legacy.go) 寫入內容與來源資訊；[快照與檢查](internal/storage/sqlite/maintenance.go) 使用獨立 SQLite 連線。 |
 

@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Isolated Docker smoke: synthetic data and ephemeral Compose resources."""
+import argparse
 import contextlib
 import errno
 import fcntl
@@ -17,12 +18,24 @@ import time
 import urllib.request
 import uuid
 
+if not __debug__:
+    raise RuntimeError("Run this smoke test without Python optimization; assertions are required.")
+
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument("--baseline-image", help="Existing local image used to populate a volume before upgrading to this checkout")
+args = parser.parse_args()
+
 workdir = pathlib.Path(__file__).resolve().parents[1]
 project = 'athena-m1-smoke-' + uuid.uuid4().hex[:12]
 image = 'athena-go:' + project
 workspace = tempfile.TemporaryDirectory(prefix=project)
 override = pathlib.Path(workspace.name) / 'compose.yaml'
-override.write_text('services:\n  athena:\n    image: ' + image + '\n')
+def use_image(name):
+    # Image names may come from the caller; quote them as a JSON string (valid YAML).
+    import json
+    override.write_text('services:\n  athena:\n    image: ' + json.dumps(name) + '\n')
+
+use_image(image)
 env = dict(os.environ, ATHENA_DEMO='1', ATHENA_TELNET_PORT='0', ATHENA_SSH_PORT='0', ATHENA_WEB_PORT='0')
 compose = ['docker', 'compose', '-p', project, '-f', str(workdir/'compose.yaml'), '-f', str(override)]
 
@@ -135,12 +148,18 @@ def telnet_verify(encoding):
 try:
     env['ATHENA_DEMO'] = '0'
     docker('up', '-d', '--build')
+    architecture = subprocess.check_output(['docker','image','inspect','--format','{{.Architecture}}',image], text=True).strip()
+    print(f'Image architecture: {architecture}', flush=True)
     empty = ready('目前沒有項目')
     assert '站務公告' not in visit(empty, '/')
     docker('down', '--volumes')
     env['ATHENA_DEMO'] = '1'
     print('Default without demo: clean empty catalog PASS', flush=True)
-    docker('up', '-d', '--no-build')
+    if args.baseline_image:
+        subprocess.check_call(['docker', 'image', 'inspect', '--format', '{{.Id}}', args.baseline_image], stdout=subprocess.DEVNULL)
+        use_image(args.baseline_image)
+        print(f'Populate volume using baseline image {args.baseline_image}', flush=True)
+    docker('up', '-d', '--no-build', '--pull', 'never')
     web = ready()
     uid = docker('exec','-T','athena','id','-u')
     assert uid == '10001', uid
@@ -210,7 +229,10 @@ try:
 
         docker('down')
         env['ATHENA_DEMO']='0'
-        docker('up','-d','--no-build')
+        if args.baseline_image:
+            use_image(image)
+            print('Upgrade the unchanged baseline volume to the new image', flush=True)
+        docker('up','-d','--no-build','--pull','never')
         web = ready()
         assert key() == pub
         assert 'Docker 持久化' in visit(web, '/boards/1')
@@ -231,6 +253,8 @@ try:
         docker('run','--rm','-T','athena','check')
         docker('run','--rm','-T','athena','-db','/data/rehearsal.sqlite','check')
         print('Container recreation: SQLite articles/accounts/mail, SSH identity and backup persisted PASS', flush=True)
+        if args.baseline_image:
+            print('Baseline image to new image: unchanged volume and SSH host key PASS', flush=True)
 except BaseException:
     with contextlib.suppress(Exception):
         print(docker('logs','--no-color'))

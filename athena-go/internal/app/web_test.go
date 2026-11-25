@@ -7,13 +7,12 @@ import (
 	"testing"
 
 	"athena-go/internal/board"
-	"athena-go/internal/storage/sqlite"
 	"athena-go/internal/transport/web"
 )
 
 func TestWebUsesPublicReadRules(t *testing.T) {
 	ctx := t.Context()
-	c, err := sqlite.Open(ctx, "", nil, t.Logf)
+	c, err := openStation(ctx, "", nil, t.Logf)
 	if err != nil {
 		t.Fatal(err)
 	}
