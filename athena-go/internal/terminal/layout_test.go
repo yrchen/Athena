@@ -20,3 +20,11 @@ func TestWrapUsesTerminalColumns(t *testing.T) {
 		t.Fatalf("標題截斷 %q", got)
 	}
 }
+
+func TestCurrentStyleContinuesAcrossLines(t *testing.T) {
+	got := termutil.ArticleLines("\x1b[1;33m甲\n\x1b[34m乙\n丙\x1b[22;39m\n丁")
+	want := []string{"\x1b[1;33m甲", "\x1b[1;33m\x1b[34m乙", "\x1b[1;34m丙\x1b[22;39m", "丁"}
+	if !slices.Equal(got, want) {
+		t.Fatalf("樣式 %q，預期 %q", got, want)
+	}
+}
