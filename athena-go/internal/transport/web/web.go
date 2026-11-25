@@ -26,6 +26,9 @@ type webLink struct {
 }
 
 type webPage struct {
+	Archive                                                                                bool
+	ArchiveFolder, ArchiveParent                                                           int64
+	ArchiveFolders                                                                         []webLink
 	Title                                                                                  string
 	Board                                                                                  int64
 	BoardTitle                                                                             string
@@ -62,6 +65,7 @@ func Handler(guest board.Reader) http.Handler {
 		return guest
 	}
 	routes := http.NewServeMux()
+	registerArchiveRead(routes, readerFor)
 	routes.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
 		number, ok := pageNumber(w, r)
 		if !ok {
@@ -227,7 +231,7 @@ func showPage(w http.ResponseWriter, r *http.Request, page webPage) {
 		page.Account = state.principal.Name
 		page.Staff = state.principal.Staff
 		page.SystemAdmin = state.principal.SystemAdmin
-		if page.Article && state.moderation != nil {
+		if (page.Article || page.Archive) && state.moderation != nil {
 			can, err := state.moderation.CanModerate(r.Context(), state.principal, page.Board)
 			if err != nil {
 				writingError(w, r, err)
