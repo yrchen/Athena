@@ -1,8 +1,12 @@
 package app
 
 import (
-	"athena-go/internal/article"
+	"net/http"
+	"net/http/httptest"
 	"testing"
+
+	"athena-go/internal/article"
+	"athena-go/internal/transport/web"
 )
 
 func TestArticleLifecycleKeepsIdentityAndAudit(t *testing.T) {
@@ -42,12 +46,22 @@ func TestArticleLifecycleKeepsIdentityAndAudit(t *testing.T) {
 	if err != nil || len(items) != 0 {
 		t.Fatalf("刪除後公開清單：%+v %v", items, err)
 	}
+	response := httptest.NewRecorder()
+	web.Handler(c.GuestReader()).ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/articles/1", nil))
+	if response.Code != http.StatusNotFound {
+		t.Fatalf("刪除文章的公開頁面：%d", response.Code)
+	}
 	if err := c.DeleteArticle(ctx, op, root, false, "合成復原原因"); err != nil {
 		t.Fatal(err)
 	}
 	items, err = c.GuestReader().Articles(ctx, boardID)
 	if err != nil || len(items) != 2 || items[0].ID != root || items[1].ID != reply {
 		t.Fatalf("復原清單：%+v %v", items, err)
+	}
+	response = httptest.NewRecorder()
+	web.Handler(c.GuestReader()).ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/articles/1", nil))
+	if response.Code != http.StatusOK {
+		t.Fatalf("復原文章的公開頁面：%d", response.Code)
 	}
 	reactions, err := c.GuestReader().Reactions(ctx, root)
 	if err != nil || len(reactions) != 1 {
