@@ -95,6 +95,26 @@ func TestWebMemberWriting(t *testing.T) {
 	}
 	post("/logout", url.Values{}, "公開看板")
 	post("/login", url.Values{"name": {"operator"}, "password": {"synthetic administrator password"}}, "會員看板")
+	if err := c.AssignModerator(ctx, op, 1, op.Name); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.Moderate(ctx, op, 1, true, "合成隱藏原因"); err != nil {
+		t.Fatal(err)
+	}
+	hidden := read("/articles/1")
+	if strings.Contains(hidden, `action="/articles/1/reply"`) {
+		t.Error("hidden article should not offer reply")
+	}
+	if err := c.Moderate(ctx, op, 1, false, "合成恢復原因"); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.DeleteArticle(ctx, op, 1, true, "合成刪除原因"); err != nil {
+		t.Fatal(err)
+	}
+	deleted := read("/articles/1")
+	if strings.Contains(deleted, `action="/articles/1/react"`) {
+		t.Error("deleted article should not offer reaction")
+	}
 	response, err := client.Get(server.URL + "/mail/1")
 	if err != nil {
 		t.Fatal(err)

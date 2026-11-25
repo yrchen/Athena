@@ -30,7 +30,7 @@ type webPage struct {
 	BoardTitle               string
 	Article                  bool
 	ArticleID                int64
-	CanReply                 bool
+	CanReply, CanReact       bool
 	Inbox, MailView          bool
 	Home, MailSent           bool
 	MailBody, MailByline     string
@@ -150,7 +150,7 @@ func Handler(guest board.Reader) http.Handler {
 			Reactions:  renderReactions(reactions),
 			BoardTitle: contentpkg.PlainText(entry.Title),
 			Title:      contentpkg.PlainText(article.Title), Board: article.BoardID, Article: true,
-			Byline: article.Byline(), Body: renderArticle(article.Body), ArticleID: article.ID, CanReply: article.ReplyTo == nil && !article.Deleted,
+			Byline: article.Byline(), Body: renderArticle(article.Body), ArticleID: article.ID, CanReply: article.ReplyTo == nil && !article.Deleted && !article.Hidden, CanReact: !article.Deleted,
 		})
 	})
 	return withHeaders(routes)
