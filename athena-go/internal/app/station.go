@@ -11,6 +11,7 @@ import (
 	"athena-go/internal/identity"
 	"athena-go/internal/legacy"
 	"athena-go/internal/mail"
+	"athena-go/internal/reading"
 	"athena-go/internal/storage/sqlite"
 )
 
@@ -28,6 +29,7 @@ type station struct {
 	article.Writer
 	administration.Moderation
 	mail.Mailbox
+	reading.Library
 	legacy.Importer
 	io.Closer
 }
@@ -44,6 +46,7 @@ func openStation(ctx context.Context, file string, demo fs.FS, report func(strin
 		Writer:            article.New(store),
 		Moderation:        administration.New(store),
 		Mailbox:           mail.New(store),
+		Library:           store,
 		Importer:          store,
 		Closer:            store,
 	}, nil
