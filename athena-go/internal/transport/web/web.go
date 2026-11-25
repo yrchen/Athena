@@ -72,6 +72,8 @@ func Handler(guest board.Reader) http.Handler {
 		return guest
 	}
 	routes := http.NewServeMux()
+	registerPublicAPI(routes, guest)
+	registerFeeds(routes, guest)
 	registerArchiveRead(routes, readerFor)
 	routes.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
 		number, ok := pageNumber(w, r)
