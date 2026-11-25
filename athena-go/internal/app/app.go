@@ -14,7 +14,6 @@ import (
 	"os"
 	"time"
 
-	"athena-go/internal/board"
 	"athena-go/internal/legacy"
 	"athena-go/internal/storage/sqlite"
 	"athena-go/internal/transport/ssh"
@@ -126,7 +125,7 @@ func Run() error {
 		}
 		defer listener.Close()
 		web := &http.Server{
-			Handler: web.Handler(c.Reader(board.GuestAccess)), ReadHeaderTimeout: 5 * time.Second,
+			Handler: web.Handler(c.GuestReader()), ReadHeaderTimeout: 5 * time.Second,
 			WriteTimeout: 15 * time.Second, IdleTimeout: 30 * time.Second, MaxHeaderBytes: 16 * 1024,
 		}
 		defer web.Close()
@@ -140,7 +139,7 @@ func Run() error {
 
 	serveConnections("Telnet", telnet, 128, func(conn net.Conn) {
 		conn.SetDeadline(time.Now().Add(30 * time.Minute))
-		telnettransport.RunSession(ctx, conn, c.Reader(board.GuestAccess), log.Printf)
+		telnettransport.RunSession(ctx, conn, c.GuestReader(), log.Printf)
 	})
 	return nil
 }

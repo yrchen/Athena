@@ -6,7 +6,6 @@ import (
 	"path/filepath"
 	"testing"
 
-	"athena-go/internal/board"
 	"athena-go/internal/storage/sqlite"
 )
 
@@ -65,7 +64,7 @@ PRAGMA user_version = 1;`); err != nil {
 	if err != nil {
 		t.Fatal(err)
 	}
-	article, err := upgraded.Reader(board.GuestAccess).Article(ctx, 1)
+	article, err := upgraded.GuestReader().Article(ctx, 1)
 	if err != nil || article.Title != "升級前文章" {
 		t.Fatalf("migration lost public article: %+v %v", article, err)
 	}
@@ -94,7 +93,7 @@ PRAGMA user_version = 1;`); err != nil {
 	if _, err := restored.Authenticate(ctx, "operator", "synthetic administrator password"); err != nil {
 		t.Fatal(err)
 	}
-	entry, err := restored.Reader(board.GuestAccess).Article(ctx, 1)
+	entry, err := restored.GuestReader().Article(ctx, 1)
 	if err != nil || entry.Body != "合成內文" {
 		t.Fatalf("restored article: %+v %v", entry, err)
 	}

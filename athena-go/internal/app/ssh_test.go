@@ -235,3 +235,47 @@ func TestSSHBoardAndMailCommands(t *testing.T) {
 	admin.send("mail 1")
 	admin.through("合成私人內文")
 }
+
+func TestSSHRoleManagementCommands(t *testing.T) {
+	ctx := t.Context()
+	c, err := openStation(ctx, "", nil, t.Logf)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	op, err := c.Bootstrap(ctx, "operator", "synthetic administrator password")
+	if err != nil {
+		t.Fatal(err)
+	}
+	addTestMember(t, c, op, "manager")
+	addTestMember(t, c, op, "reader")
+	dial := testSSH(t, c)
+	connect := func(name, password string) *testConsole {
+		t.Helper()
+		client, err := dial(name, ssh.Password(password))
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { client.Close() })
+		return openTestConsole(t, client)
+	}
+	admin := connect("operator", "synthetic administrator password")
+	admin.send("staff manager on")
+	admin.through("已更新站務角色。")
+	admin.through("> ")
+	manager := connect("manager", "synthetic member password")
+	manager.send("mkboard public")
+	manager.through("看板名稱: ")
+	manager.send("合成看板")
+	manager.through("已建立看板 1")
+	manager.through("> ")
+	manager.send("moderator 1 reader")
+	manager.through("已指派板主。")
+	manager.through("> ")
+	manager.send("unmoderator 1 reader")
+	manager.through("已取消板主。")
+	manager.through("> ")
+	admin.send("staff manager off")
+	admin.through("已更新站務角色。")
+	admin.through("> ")
+}

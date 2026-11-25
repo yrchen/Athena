@@ -1,6 +1,7 @@
 package app
 
 import (
+	"athena-go/internal/board"
 	"errors"
 	"path/filepath"
 	"slices"
@@ -8,7 +9,6 @@ import (
 	"testing/fstest"
 
 	"athena-go/internal/article"
-	"athena-go/internal/board"
 )
 
 func TestCatalogPersistsAcrossRestart(t *testing.T) {
@@ -26,7 +26,7 @@ func TestCatalogPersistsAcrossRestart(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer reopened.Close()
-	guest := reopened.Reader(board.GuestAccess)
+	guest := reopened.GuestReader()
 	boards, err := guest.Boards(t.Context())
 	if err != nil {
 		t.Fatal(err)
@@ -69,18 +69,26 @@ func TestCatalogReadAccess(t *testing.T) {
 	}
 	defer catalog.Close()
 
+	staff, err := catalog.Bootstrap(t.Context(), "operator", "synthetic administrator password")
+	if err != nil {
+		t.Fatal(err)
+	}
+	member := addTestMember(t, catalog, staff, "reader")
 	for _, tc := range []struct {
 		name           string
-		access         board.ReadAccess
+		signedIn       bool
 		boards         []article.Entry
 		memberArticles []article.Entry
 	}{
-		{"guest", board.GuestAccess, []article.Entry{{ID: 1, Title: "公開板"}}, nil},
-		{"member", board.MemberAccess, []article.Entry{{ID: 1, Title: "公開板"}, {ID: 2, Title: "會員板"}}, []article.Entry{{ID: 3, Title: "會員文章"}}},
+		{"guest", false, []article.Entry{{ID: 1, Title: "公開板"}}, nil},
+		{"member", true, []article.Entry{{ID: 1, Title: "公開板"}, {ID: 2, Title: "會員板"}}, []article.Entry{{ID: 3, Title: "會員文章"}}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			ctx := t.Context()
-			reader := catalog.Reader(tc.access)
+			reader := catalog.GuestReader()
+			if tc.signedIn {
+				reader = catalog.MemberReader(member)
+			}
 			boards, err := reader.Boards(ctx)
 			if err != nil || !slices.Equal(boards, tc.boards) {
 				t.Fatalf("看板清單 %v，錯誤 %v", boards, err)
@@ -100,7 +108,7 @@ func TestCatalogReadAccess(t *testing.T) {
 				t.Fatalf("讀取不存在的文章 %v", err)
 			}
 			article, err := reader.Article(ctx, 3)
-			if tc.access == board.GuestAccess {
+			if !tc.signedIn {
 				if !errors.Is(err, board.ErrNotFound) {
 					t.Fatalf("訪客可直接讀取會員文章 %+v，錯誤 %v", article, err)
 				}
@@ -126,7 +134,7 @@ func TestCatalogMigrationRollsBackOnFailedSeed(t *testing.T) {
 		t.Fatalf("失敗的初始化應可從同一資料庫重新執行: %v", err)
 	}
 	defer catalog.Close()
-	boards, err := catalog.Reader(board.GuestAccess).Boards(t.Context())
+	boards, err := catalog.GuestReader().Boards(t.Context())
 	if err != nil || len(boards) != 2 || boards[0].Title != "站務公告" {
 		t.Fatalf("重跑後的公開看板 %v，錯誤 %v", boards, err)
 	}

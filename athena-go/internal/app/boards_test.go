@@ -78,7 +78,7 @@ func TestModerationPreservesThreadAndScope(t *testing.T) {
 	if err := c.Moderate(ctx, mod, root, true, "暫時隱藏"); err != nil {
 		t.Fatal(err)
 	}
-	guest := c.Reader(boardpkg.GuestAccess)
+	guest := c.GuestReader()
 	for _, id := range []int64{root, first, second} {
 		if _, err := guest.Article(ctx, id); !errors.Is(err, boardpkg.ErrNotFound) {
 			t.Fatalf("hidden thread article %d: %v", id, err)
@@ -100,7 +100,7 @@ func TestModerationPreservesThreadAndScope(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	items, err := c.Reader(boardpkg.GuestAccess).Articles(ctx, board)
+	items, err := c.GuestReader().Articles(ctx, board)
 	if err != nil || !slices.Equal(items, []article.Entry{{ID: root, Title: "主文"}, {ID: first, Title: "Re: 主文"}}) {
 		t.Fatalf("restored ordering or reply visibility: %v %v", items, err)
 	}

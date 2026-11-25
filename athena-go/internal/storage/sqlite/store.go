@@ -84,7 +84,7 @@ func migrateCatalog(ctx context.Context, db *sql.DB, demo fs.FS, report func(str
 	if err := tx.QueryRowContext(ctx, "PRAGMA user_version").Scan(&version); err != nil {
 		return err
 	}
-	migrations := []string{createCatalogSchema, accountSchema, boardSchema, legacySchema, mailSchema, boardMetadataSchema}
+	migrations := []string{createCatalogSchema, accountSchema, boardSchema, legacySchema, mailSchema, boardMetadataSchema, roleSchema}
 	if version < 0 || version > len(migrations) {
 		return fmt.Errorf("此程式不支援資料庫版本 %d", version)
 	}
@@ -125,39 +125,43 @@ func seedCatalog(ctx context.Context, tx *sql.Tx, demo fs.FS, report func(string
 }
 
 type catalogReader struct {
-	db       *sql.DB
-	access   board.ReadAccess
-	viewerID int64
-	staff    bool
+	db        *sql.DB
+	principal identity.Principal
 }
 
-func (catalog *Catalog) Reader(access board.ReadAccess) board.Reader {
-	return catalogReader{db: catalog.db, access: access}
+func (catalog *Catalog) GuestReader() board.Reader {
+	return catalogReader{db: catalog.db}
 }
 
 func (catalog *Catalog) MemberReader(p identity.Principal) board.Reader {
-	return catalogReader{db: catalog.db, access: board.MemberAccess, viewerID: p.ID, staff: p.Staff}
+	return catalogReader{db: catalog.db, principal: p}
 }
 
 const (
-	readableBoard   = "(boards.public = 1 OR :member)"
+	currentMember   = `EXISTS (SELECT 1 FROM accounts WHERE id = :viewer AND generation = :generation AND staff = :staff AND system_admin = :system_admin)`
+	readableBoard   = `((:viewer = 0 AND boards.public = 1) OR (:viewer <> 0 AND ` + currentMember + `))`
 	readableArticle = readableBoard + ` AND (
-	(:staff OR EXISTS (SELECT 1 FROM board_moderators
-		WHERE board_id = articles.board_id AND account_id = :viewer))
-	OR (articles.hidden = 0 AND NOT EXISTS (
-		SELECT 1 FROM articles AS parent WHERE parent.id = articles.reply_to AND parent.hidden = 1
-	))
-)`
+ (:staff OR EXISTS (SELECT 1 FROM board_moderators
+  WHERE board_id = articles.board_id AND account_id = :viewer))
+ OR (articles.hidden = 0 AND NOT EXISTS (
+  SELECT 1 FROM articles AS parent WHERE parent.id = articles.reply_to AND parent.hidden = 1
+ ))
+ )`
 )
 
+func (reader catalogReader) arguments(args ...any) []any {
+	p := reader.principal
+	return append(args, sql.Named("viewer", p.ID), sql.Named("generation", p.Generation), sql.Named("staff", p.Staff), sql.Named("system_admin", p.SystemAdmin))
+}
+
 func (reader catalogReader) Boards(ctx context.Context) ([]article.Entry, error) {
-	return queryEntries(ctx, reader.db, "SELECT id, title FROM boards WHERE "+readableBoard+" ORDER BY id", reader.access)
+	return queryEntries(ctx, reader.db, "SELECT id, title FROM boards WHERE "+readableBoard+" ORDER BY id", reader.arguments()...)
 }
 
 func (reader catalogReader) Board(ctx context.Context, id int64) (article.Entry, error) {
 	var entry article.Entry
 	err := reader.db.QueryRowContext(ctx, "SELECT id, title FROM boards WHERE id = ? AND "+readableBoard,
-		id, sql.Named("member", reader.access)).Scan(&entry.ID, &entry.Title)
+		reader.arguments(id)...).Scan(&entry.ID, &entry.Title)
 	if errors.Is(err, sql.ErrNoRows) {
 		err = board.ErrNotFound
 	}
@@ -170,7 +174,7 @@ SELECT articles.id, articles.title
 FROM articles JOIN boards ON boards.id = articles.board_id
 LEFT JOIN legacy_articles ON legacy_articles.article_id = articles.id
 WHERE boards.id = ? AND `+readableArticle+`
-ORDER BY legacy_articles.position IS NULL, legacy_articles.position, articles.id`, boardID, sql.Named("member", reader.access), sql.Named("staff", reader.staff), sql.Named("viewer", reader.viewerID))
+ORDER BY legacy_articles.position IS NULL, legacy_articles.position, articles.id`, reader.arguments(boardID)...)
 }
 
 func (reader catalogReader) Article(ctx context.Context, id int64) (article.Article, error) {
@@ -178,7 +182,7 @@ func (reader catalogReader) Article(ctx context.Context, id int64) (article.Arti
 	err := reader.db.QueryRowContext(ctx, `
 SELECT articles.board_id, articles.title, articles.body, articles.author_name, articles.created_at
 FROM articles JOIN boards ON boards.id = articles.board_id
-WHERE articles.id = ? AND `+readableArticle, id, sql.Named("member", reader.access), sql.Named("staff", reader.staff), sql.Named("viewer", reader.viewerID)).
+WHERE articles.id = ? AND `+readableArticle, reader.arguments(id)...).
 		Scan(&article.BoardID, &article.Title, &article.Body, &article.Author, &article.CreatedAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		err = board.ErrNotFound

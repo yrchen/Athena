@@ -40,7 +40,7 @@ func Config(ctx context.Context, c Backend, key ssh.Signer) *ssh.ServerConfig {
 		}
 		return &ssh.Permissions{Extensions: map[string]string{
 			"id": strconv.FormatInt(p.ID, 10), "generation": strconv.FormatInt(p.Generation, 10),
-			"name": p.Name, "staff": strconv.FormatBool(p.Staff),
+			"name": p.Name, "staff": strconv.FormatBool(p.Staff), "system_admin": strconv.FormatBool(p.SystemAdmin),
 		}}, nil
 	}
 	config := &ssh.ServerConfig{
@@ -77,7 +77,8 @@ func Serve(ctx context.Context, conn net.Conn, config *ssh.ServerConfig, c Backe
 	id, _ := strconv.ParseInt(identityValues["id"], 10, 64)
 	generation, _ := strconv.ParseInt(identityValues["generation"], 10, 64)
 	staff, _ := strconv.ParseBool(identityValues["staff"])
-	p := identity.Principal{ID: id, Generation: generation, Name: identityValues["name"], Staff: staff}
+	systemAdmin, _ := strconv.ParseBool(identityValues["system_admin"])
+	p := identity.Principal{ID: id, Generation: generation, Name: identityValues["name"], Staff: staff, SystemAdmin: systemAdmin}
 	active := false
 	for channel := range channels {
 		if channel.ChannelType() != "session" || active {
@@ -230,7 +231,7 @@ func consoleCommand(ctx context.Context, c Backend, p identity.Principal, term *
 	reader := c.MemberReader(p)
 	switch {
 	case len(args) == 1 && args[0] == "help":
-		return term.print("boards 看板｜list 看板編號｜read 文章編號｜quit 離站\ninvite 邀請｜reset-code 帳號\npost 看板編號｜reply 文章編號｜hide／restore／audit 文章編號\nmkboard public／members｜moderator 看板編號 帳號\ninbox 收件匣｜mail 信件編號｜send 帳號\n")
+		return term.print("boards 看板｜list 看板編號｜read 文章編號｜quit 離站\ninvite 邀請｜reset-code 帳號\npost 看板編號｜reply 文章編號｜hide／restore／audit 文章編號\nmkboard public／members｜moderator／unmoderator 看板編號 帳號\nstaff 帳號 on／off\ninbox 收件匣｜mail 信件編號｜send 帳號\n")
 	case len(args) == 1 && args[0] == "boards":
 		items, err := reader.Boards(ctx)
 		return printEntries(term, items, err)

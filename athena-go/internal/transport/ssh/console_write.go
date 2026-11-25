@@ -75,10 +75,24 @@ func consoleBoardCommand(ctx context.Context, c Backend, p identity.Principal, t
 			return err
 		}
 		return term.print(fmt.Sprintf("已建立看板 %d\n", id))
-	case len(args) == 3 && args[0] == "moderator":
+	case len(args) == 3 && args[0] == "staff":
+		if args[2] != "on" && args[2] != "off" {
+			return term.print("用法：staff 帳號 on 或 off\n")
+		}
+		if err := c.SetStaff(ctx, p, args[1], args[2] == "on"); err != nil {
+			return err
+		}
+		return term.print("已更新站務角色。\n")
+	case len(args) == 3 && (args[0] == "moderator" || args[0] == "unmoderator"):
 		id, err := transport.PositiveID(args[1])
 		if err != nil {
 			return err
+		}
+		if args[0] == "unmoderator" {
+			if err := c.RemoveModerator(ctx, p, id, args[2]); err != nil {
+				return err
+			}
+			return term.print("已取消板主。\n")
 		}
 		if err := c.AssignModerator(ctx, p, id, args[2]); err != nil {
 			return err

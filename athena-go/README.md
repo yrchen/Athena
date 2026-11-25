@@ -38,7 +38,7 @@ docker compose up -d --build
 | SSH | `127.0.0.1:2222` |
 | Web | `http://127.0.0.1:8080/` |
 
-建立首位站務：
+建立首位站務兼系統管理員：
 
 ```sh
 docker compose run --rm athena bootstrap operator
@@ -61,11 +61,11 @@ docker compose down
 go run ./cmd/athena -db ./athena.sqlite
 ```
 
-首次啟動會建立空資料庫並套用目前 schema（版本 6）。既有版本 5 資料庫會保留原看板與文章 ID，並補上看板名稱、分類、說明與狀態。R07 先提供領域更新與分類查詢契約，既有終端與 Web 操作方式不變。若要在新檔案放入內嵌的合成資料，加上 `-demo`。重啟時會重用現有資料庫，示範資料只在初始化時寫入一次。Telnet 工作階段只讀取公開看板與可見文章。
+首次啟動會建立空資料庫並套用目前 schema（版本 7）。既有資料庫透過版本化 migration 保留原看板、文章與帳號 ID，並補上看板名稱、分類、說明、狀態與系統管理員角色。R07 先提供領域更新與分類查詢契約，既有終端與 Web 操作方式不變。若要在新檔案放入內嵌的合成資料，加上 `-demo`。重啟時會重用現有資料庫，示範資料只在初始化時寫入一次。Telnet 工作階段只讀取公開看板與可見文章。
 
 ## SSH 會員與站務
 
-先以主機管理員建立首位站務。密碼由終端隱藏輸入。SSH 使用 UTF-8 與你提供的主機金鑰。
+先以主機管理員建立首位站務兼系統管理員。密碼由終端隱藏輸入。SSH 使用 UTF-8 與你提供的主機金鑰。
 
 ```sh
 ssh-keygen -t ed25519 -N '' -f ./athena_host_key
@@ -74,13 +74,13 @@ go run ./cmd/athena -db ./athena.sqlite -ssh-listen 127.0.0.1:2222 -ssh-key ./at
 ssh -p 2222 operator@127.0.0.1
 ```
 
-站務用 `invite` 發邀請碼（24 小時有效），讀者從 `ssh -p 2222 register@127.0.0.1` 註冊。設定新密碼時，站務輸入 `reset-code 帳號`，會員從 `ssh -p 2222 reset@127.0.0.1` 使用一次性重設碼（30 分鐘有效）。重設後舊工作階段失去權限。SSH 內輸入 `help` 查看指令。
+站務用 `invite` 發邀請碼（24 小時有效），讀者從 `ssh -p 2222 register@127.0.0.1` 註冊。設定新密碼時，站務輸入 `reset-code 帳號`，會員從 `ssh -p 2222 reset@127.0.0.1` 使用一次性重設碼（30 分鐘有效）。重設後舊工作階段失去權限。系統管理員帳號的復原需由兼任系統管理員的站務操作。SSH 內輸入 `help` 查看指令。
 
 ## 發文與板務
 
 `boards` 列出看板，`list 看板編號` 列出文章，`read 文章編號` 讀取內容。會員用 `post 看板編號` 發文、用 `reply 主文編號` 回覆，內文以單獨一行句點送出。
 
-站務用 `mkboard public` 或 `mkboard members` 建板，用 `moderator 看板編號 帳號` 指派板主。板主可用 `hide 文章編號` 和 `restore 文章編號` 更新自己管理看板的文章，並用 `audit 文章編號` 查看板務紀錄。
+系統管理員可用 `staff 帳號 on`／`staff 帳號 off` 任免站務；被任免者須重新登入。站務用 `mkboard public` 或 `mkboard members` 建板，用 `moderator 看板編號 帳號` 指派板主、`unmoderator 看板編號 帳號` 取消指派；同一會員可管理多個受指派看板。板主可用 `hide 文章編號` 和 `restore 文章編號` 更新自己管理看板的文章，並用 `audit 文章編號` 查看板務紀錄。
 
 維運步驟見 [單機維運](OPERATIONS.md)。舊資料預檢與匯入見 [舊站公開內容匯入](LEGACY.md)。
 

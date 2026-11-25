@@ -50,7 +50,7 @@ func (c *Catalog) InsertBoard(ctx context.Context, p identity.Principal, title s
 	return id, err
 }
 
-func (c *Catalog) AddModerator(ctx context.Context, p identity.Principal, boardID int64, name string) error {
+func (c *Catalog) SetModerator(ctx context.Context, p identity.Principal, boardID int64, name string, enabled bool) error {
 	if !p.Staff {
 		return identity.ErrDenied
 	}
@@ -67,7 +67,11 @@ SELECT accounts.id FROM accounts, boards WHERE accounts.name = ? AND boards.id =
 		if err != nil {
 			return err
 		}
-		_, err = tx.ExecContext(ctx, "INSERT OR IGNORE INTO board_moderators VALUES (?,?)", boardID, memberID)
+		if enabled {
+			_, err = tx.ExecContext(ctx, "INSERT OR IGNORE INTO board_moderators VALUES (?,?)", boardID, memberID)
+		} else {
+			_, err = tx.ExecContext(ctx, "DELETE FROM board_moderators WHERE board_id=? AND account_id=?", boardID, memberID)
+		}
 		return err
 	})
 }
@@ -197,7 +201,7 @@ func (c *Catalog) SaveMetadata(ctx context.Context, p identity.Principal, id int
 
 func (reader catalogReader) BoardDetails(ctx context.Context, id int64) (board.Metadata, error) {
 	var m board.Metadata
-	err := reader.db.QueryRowContext(ctx, "SELECT id,name,title,category,description,status FROM boards WHERE id = ? AND "+readableBoard, id, sql.Named("member", reader.access)).Scan(&m.ID, &m.Name, &m.Title, &m.Category, &m.Description, &m.Status)
+	err := reader.db.QueryRowContext(ctx, "SELECT id,name,title,category,description,status FROM boards WHERE id = ? AND "+readableBoard, reader.arguments(id)...).Scan(&m.ID, &m.Name, &m.Title, &m.Category, &m.Description, &m.Status)
 	if errors.Is(err, sql.ErrNoRows) {
 		err = board.ErrNotFound
 	}
@@ -205,7 +209,7 @@ func (reader catalogReader) BoardDetails(ctx context.Context, id int64) (board.M
 }
 
 func (reader catalogReader) BoardsByCategory(ctx context.Context, category string) ([]board.Metadata, error) {
-	rows, err := reader.db.QueryContext(ctx, "SELECT id,name,title,category,description,status FROM boards WHERE category = ? AND "+readableBoard+" ORDER BY id", category, sql.Named("member", reader.access))
+	rows, err := reader.db.QueryContext(ctx, "SELECT id,name,title,category,description,status FROM boards WHERE category = ? AND "+readableBoard+" ORDER BY id", reader.arguments(category)...)
 	if err != nil {
 		return nil, err
 	}

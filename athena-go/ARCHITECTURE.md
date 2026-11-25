@@ -1,6 +1,6 @@
 # Athena Go 版架構
 
-本文件描述 M1 重構與 M2 R07 看板模型完成後的程式結構；其餘 M2–M8 仍為規劃功能。目標演進見 [重構規劃](../docs/REFACTORING.md)。
+本文件描述 M1 重構與 M2 R07／R08 看板及角色模型完成後的程式結構；其餘 M2–M8 仍為規劃功能。目標演進見 [重構規劃](../docs/REFACTORING.md)。
 
 Athena Go 版仍為單一程序：**Telnet 與 Web 只能透過訪客讀取契約查詢，SSH 經領域契約提供會員與站務操作，SQLite 保存持久資料。** 管理 CLI 由同一個執行檔提供。
 
@@ -38,18 +38,31 @@ flowchart LR
 | Web | [transport/web](internal/transport/web/web.go) 建立公開閱讀路由與 HTML 模板，只接受訪客 Reader。 |
 | 終端與編碼 | [terminal](internal/terminal/layout.go)、[encoding](internal/encoding/encoding.go)，不依賴網路、SQL 或 app。 |
 | 領域服務、契約與驗證 | [identity](internal/identity/identity.go)、[board](internal/board/board.go)、[article](internal/article/article.go)、[mail](internal/mail/mail.go)、[administration](internal/administration/moderation.go)。 |
-| 資料庫與交易 | [storage/sqlite](internal/storage/sqlite/store.go) 開啟資料庫、執行 migration 並實作查詢及交易；`PRAGMA user_version` 為 6（R07 看板 metadata）。 |
+| 資料庫與交易 | [storage/sqlite](internal/storage/sqlite/store.go) 開啟資料庫、執行 migration 並實作查詢及交易；`PRAGMA user_version` 為 7（R08 角色）。 |
 | 舊站匯入與維運 | [legacy](internal/legacy/legacy.go) 唯讀掃描；[匯入 adapter](internal/storage/sqlite/legacy.go) 寫入內容與來源資訊；[快照與檢查](internal/storage/sqlite/maintenance.go) 使用獨立 SQLite 連線。 |
 
 ## 看板核心模型（R07）
 
-看板永久 ID 與名稱、標題、分類、說明、狀態分開。原看板與文章 ID 不變，既有 URL 仍以永久 ID 尋址。版本 6 migration 補上欄位，既有及新建看板預設名稱為 board-<ID>；board- 前綴保留給系統預設名稱，舊站來源名稱仍由 legacy 映射保存。站務可透過 board 領域服務更新 metadata；分類查詢由相同 Reader 契約提供，維持現有讀取規則。active／archived 目前只記錄狀態，不在 R07 改變公開／會員讀取或內容刪除規則（R08／R10 另行實作）。
+看板永久 ID 與名稱、標題、分類、說明、狀態分開。原看板與文章 ID 不變，既有 URL 仍以永久 ID 尋址。版本 6 migration 補上欄位，既有及新建看板預設名稱為 board-<ID>；board- 前綴保留給系統預設名稱，舊站來源名稱仍由 legacy 映射保存。站務可透過 board 領域服務更新 metadata；分類查詢由相同 Reader 契約提供，維持現有讀取規則。active／archived 目前只記錄狀態，不在 R07 改變公開／會員讀取或內容刪除規則（R10 另行定義生命週期規則）。
 
 ## 查詢與權限
 
-- **訪客**。app 將 `board.GuestAccess` 的讀取器傳入 Telnet 與 Web。查詢只回傳可見的公開看板與文章。Web 對不可讀的直接網址回傳 404。
+- **訪客**。app 將 `GuestReader` 傳入 Telnet 與 Web。查詢只回傳可見的公開看板與文章。Web 對不可讀的直接網址回傳 404。
 - **會員與板務身分**。SSH 會把認證所得的會員 ID、角色與工作階段世代傳入主控台。看板查詢使用 `MemberReader`，由 SQL 判定隱藏文章、所屬主文與板主範圍。寫入交易重新檢查帳號工作階段，板務寫入另外檢查指派範圍。
 - **站內信**。收件匣及單篇查詢依收件人與工作階段世代過濾，和公開文章查詢各自讀取自己的資料表。
+
+### R08 角色矩陣
+
+| 操作 | 訪客 | 會員 | 受指派板主 | 站務 | 系統管理員 |
+| --- | --- | --- | --- | --- | --- |
+| 公開閱讀 | ✓ | ✓ | ✓ | ✓ | ✓ |
+| 會員看板、發文及站內信 | — | ✓ | ✓ | ✓ | ✓ |
+| 管理受指派看板、檢視該板隱藏文章 | — | — | ✓ | 需受指派 | 需受指派 |
+| 全站隱藏文章／板務紀錄查詢 | — | — | — | ✓ | 需兼任站務 |
+| 建板、看板設定、板主任免、會員邀請／復原 | — | — | — | ✓ | 需兼任站務 |
+| 站務任免 | — | — | — | — | ✓ |
+
+角色可同時持有。初始帳號兼任站務及系統管理員；v7 migration 保存原帳號 ID、generation 與站務資格，將既有首位站務設為系統管理員。一般會員經系統管理員任命可成為站務，任免時更新工作階段世代；板主以看板與會員的指派關係儲存，可同時管理多板及獨立取消。系統管理員的主機維運仍使用現有管理 CLI，不新增 SSH 主機控制能力。會員讀取由同一 SQLite Reader 使用有效會員身分與指派關係判斷；Telnet、Web 都只使用訪客 Reader。看板狀態仍是 metadata，不在 R08 重新定義生命週期。
 
 ## 舊站匯入與快照
 
