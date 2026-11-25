@@ -10,6 +10,8 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+
+	"athena-go/internal/encoding"
 )
 
 // The 7-byte prefix is written by SO/admin.c:m_newbrd and read by WD/board.c.
@@ -17,11 +19,12 @@ func boardMetadata(r *Report, record []byte, name, rawTitle string, offset int) 
 	b := Board{Name: name, Title: rawTitle, RawTitle: rawTitle, Position: offset / legacyBoardSize, Flags: binary.LittleEndian.Uint32(record[104:108]), MaxPosts: binary.LittleEndian.Uint32(record[176:180]), MaxAge: binary.LittleEndian.Uint32(record[180:184])}
 	raw := legacyCString(record[13:62])
 	if len(raw) > 7 && raw[4] == ' ' {
-		marker := r.decode(".BOARDS", raw[5:7], offset+18)
+		decodePart := func(part []byte) string { value, _ := encoding.DecodeArticle(part, "Big5", func(int) {}); return value }
+		marker := decodePart(raw[5:7])
 		switch marker {
 		case "●", "◎", "★", "☆":
-			b.Category = strings.TrimSpace(r.decode(".BOARDS", raw[:4], offset+13))
-			b.Title = strings.TrimSpace(r.decode(".BOARDS", raw[7:], offset+20))
+			b.Category = strings.TrimSpace(decodePart(raw[:4]))
+			b.Title = strings.TrimSpace(decodePart(raw[7:]))
 			if b.Title == "" {
 				b.Title = name
 			}

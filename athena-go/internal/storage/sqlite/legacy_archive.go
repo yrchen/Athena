@@ -30,7 +30,7 @@ CREATE TABLE legacy_archive_folders (
 CREATE TABLE legacy_archive_items (
  board_name TEXT NOT NULL REFERENCES legacy_boards(name),
  source TEXT NOT NULL,
- folder_id INTEGER NOT NULL REFERENCES archive_folders(id) ON DELETE CASCADE,
+ folder_id INTEGER REFERENCES archive_folders(id) ON DELETE SET NULL,
  article_id INTEGER NOT NULL REFERENCES articles(id),
  digest BLOB NOT NULL,
  PRIMARY KEY(board_name,source)
@@ -81,11 +81,24 @@ func importArchiveFolder(ctx context.Context, tx *sql.Tx, boardName string, boar
 }
 func importArchiveArticle(ctx context.Context, tx *sql.Tx, boardName string, boardID int64, item legacy.ArchiveArticle, report *legacy.Report) error {
 	var prior []byte
-	err := tx.QueryRowContext(ctx, `SELECT digest FROM legacy_archive_items WHERE board_name=? AND source=?`, boardName, item.Source).Scan(&prior)
+	var priorFolder sql.NullInt64
+	var priorArticle int64
+	err := tx.QueryRowContext(ctx, `SELECT digest,folder_id,article_id FROM legacy_archive_items WHERE board_name=? AND source=?`, boardName, item.Source).Scan(&prior, &priorFolder, &priorArticle)
 	if err == nil {
 		report.ArchiveExisting++
 		if !bytes.Equal(prior, item.Article.Digest[:]) {
 			report.Note(item.Source, "來源內文已變動，保留先前收錄")
+		}
+		if !priorFolder.Valid {
+			var folder int64
+			if err := tx.QueryRowContext(ctx, `SELECT folder_id FROM legacy_archive_folders WHERE board_name=? AND source=?`, boardName, item.Folder).Scan(&folder); err != nil {
+				return err
+			}
+			if _, err := tx.ExecContext(ctx, `INSERT INTO archive_entries(folder_id,article_id) VALUES(?,?) ON CONFLICT DO NOTHING`, folder, priorArticle); err != nil {
+				return err
+			}
+			_, err := tx.ExecContext(ctx, `UPDATE legacy_archive_items SET folder_id=? WHERE board_name=? AND source=?`, folder, boardName, item.Source)
+			return err
 		}
 		return nil
 	}

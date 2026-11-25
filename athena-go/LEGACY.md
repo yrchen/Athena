@@ -15,7 +15,7 @@
 
 取自 C 版 `include/struct.h` 的 `boardheader`、`SO/admin.c:m_newbrd` 與 `WD/board.c` 的 7-byte 標題前綴（4-byte 分類、空格、2-byte 類型符號）、`WD/record.c:stampdir` 及 `WD/announce.c:a_perm`。支援 FreeBSD i386 的原始看板名稱、辨識後的分類與標題、3×80-byte 說明。未辨識的標題保留原樣；舊旗標、文章上限與保留期保存在來源對照資料中，不對新版自動套用未定義的行為。已匯入且尚未被人工修改的看板補一次 metadata；重跑保留本機修改。名稱衝突不合併不同看板。
 
-精華區預檢循 `man/boards/看板/.DIR` 與 `D%X` 子分類，僅讀取受授權公開看板中一般目錄與文章；有存取限制的項目及未支援的連線、符號連結、異常索引跳過並記錄。預檢增加 `archive_folders`、`archive_readable`；匯入增加 `archive_imported`、`archive_existing`。根目錄轉為「舊站精華區」分類。若同看板一般文章的原始內文雜湊與作者有唯一對照，收錄使用原文章 ID；否則保留獨立精華文章，不混入一般文章清單。來源路徑對照與雜湊負責重跑去重；內文變動列入診斷，不覆寫先前資料。此策略與 [ADR 0005](../docs/adr/0005-archive-live-references.md) 的來源連結原則一致。
+精華區預檢循 `man/boards/看板/.DIR` 與 `D%X` 子分類，僅讀取受授權公開看板中一般目錄與文章；有存取限制的項目及未支援的連線、符號連結、異常索引跳過並記錄。預檢增加 `archive_folders`、`archive_readable`；匯入增加 `archive_imported`、`archive_existing`。根目錄轉為「舊站精華區」分類。若同看板一般文章的原始內文雜湊與作者有唯一對照，收錄使用原文章 ID；否則保留獨立精華文章，不混入一般文章清單。來源路徑對照與雜湊負責重跑去重；內文變動列入診斷，不覆寫先前資料。若板主僅取消收錄但分類保留，重跑不重新加入；若已移除舊站分類而再次匯入，重建分類時使用既有來源文章 ID，不新增重複原文。此策略與 [ADR 0005](../docs/adr/0005-archive-live-references.md) 的來源連結原則一致。
 
 合成資料驗收不代表已確認真實站台版型或內容授權；實際備份須另行確認及預檢。
 

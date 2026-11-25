@@ -172,4 +172,38 @@ func TestLegacyMetadataAndArchiveImport(t *testing.T) {
 	if err != nil || standalone.Body != "合成獨立精華" {
 		t.Fatalf("standalone %+v %v", standalone, err)
 	}
+	op, err := c.Bootstrap(ctx, "operator", "synthetic administrator password")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := c.AssignModerator(ctx, op, 1, op.Name); err != nil {
+		t.Fatal(err)
+	}
+	for _, entry := range archived {
+		if err := c.SetArchivedArticle(ctx, op, 1, child[0].ID, entry.ID, false); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := c.RemoveFolder(ctx, op, 1, child[0].ID); err != nil {
+		t.Fatal(err)
+	}
+	report, err = c.ImportLegacy(ctx, dir, legacy.FormatI386, []string{"Public"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	child, err = guest.ArchiveFolders(ctx, 1, roots[0].ID)
+	if err != nil || len(child) != 1 {
+		t.Fatalf("reimport folder %+v %v", child, err)
+	}
+	again, err := guest.ArchiveItems(ctx, 1, child[0].ID)
+	if err != nil || !slices.Equal(again, archived) || report.ArchiveExisting != 2 {
+		t.Fatalf("reimport same source IDs: %+v %+v %v", again, report, err)
+	}
+	clear(record[13:62])
+	copy(record[13:62], append(encode("合成 ◎ 公開討論"), 0x81))
+	put(".BOARDS", record)
+	report, err = legacy.Scan(dir, legacy.FormatI386, []string{"Public"}, nil, nil)
+	if err != nil || report.DecodingErrors != 1 {
+		t.Fatalf("one source decoding exception: %+v %v", report, err)
+	}
 }
