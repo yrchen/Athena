@@ -27,6 +27,8 @@ type webLink struct {
 }
 
 type webPage struct {
+	Terminal, TerminalAvailable                                                            bool
+	Columns, Rows                                                                          int
 	Communication                                                                          bool
 	Messages                                                                               []communication.Message
 	Online                                                                                 bool
@@ -233,6 +235,7 @@ func showList(w http.ResponseWriter, r *http.Request, page webPage, prefix strin
 func showPage(w http.ResponseWriter, r *http.Request, page webPage) {
 	if state, ok := r.Context().Value(memberContextKey{}).(memberContext); ok {
 		page.Members = true
+		page.TerminalAvailable = state.secure
 		page.Account = state.principal.Name
 		page.Staff = state.principal.Staff
 		page.SystemAdmin = state.principal.SystemAdmin
