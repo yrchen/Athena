@@ -33,3 +33,29 @@ func TestRefreshArticleUsesCurrentReader(t *testing.T) {
 		t.Fatalf("讀取次數 %d，文章 %q", reader.reads, s.lines)
 	}
 }
+
+type emptyCatalog struct {
+	board.Reader
+}
+
+func (emptyCatalog) Article(context.Context, int64) (article.Article, error) {
+	return article.Article{}, board.ErrNotFound
+}
+
+func (emptyCatalog) Articles(context.Context, int64) ([]article.Entry, error) {
+	return nil, nil
+}
+
+func TestOpenUnavailableArticleReturnsToList(t *testing.T) {
+	s := session{
+		reader:    emptyCatalog{},
+		boards:    []article.Entry{{ID: 1, Title: "合成看板"}},
+		articleID: 1, level: 2,
+	}
+	if err := s.refreshArticle(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if s.level != 1 || s.articleID != 0 || s.articleTitle != "" || len(s.lines) != 0 {
+		t.Fatal("無法取得文章時應返回清單")
+	}
+}

@@ -89,10 +89,14 @@ func (s *styleState) apply(sequence string) {
 				continue
 			}
 			count := 0
-			switch params[i+1] {
-			case "5":
+			mode, err := strconv.ParseUint(params[i+1], 10, 8)
+			if err != nil {
+				continue
+			}
+			switch mode {
+			case 5:
 				count = 2
-			case "2":
+			case 2:
 				count = 4
 			}
 			if count == 0 || i+count >= len(params) {

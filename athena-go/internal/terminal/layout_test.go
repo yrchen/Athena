@@ -36,3 +36,11 @@ func TestAdditionalStyleContinuesAcrossLines(t *testing.T) {
 		t.Fatalf("樣式 %q，預期 %q", got, want)
 	}
 }
+
+func TestDecimalExtendedColorsContinueAcrossLines(t *testing.T) {
+	got := termutil.ArticleLines("\x1b[38;05;120m甲\n乙\x1b[48;02;1;2;3m\n丙")
+	want := []string{"\x1b[38;05;120m甲", "\x1b[38;5;120m乙\x1b[48;02;1;2;3m", "\x1b[38;5;120;48;2;1;2;3m丙"}
+	if !slices.Equal(got, want) {
+		t.Fatalf("色彩 %q，預期 %q", got, want)
+	}
+}

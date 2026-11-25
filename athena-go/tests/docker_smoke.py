@@ -185,6 +185,8 @@ try:
         docker('up','-d','--no-build','--pull','never')
         web = ready()
         assert key() == pub
+        telnet_verify('big5')
+        telnet_verify('utf-8')
         assert 'Docker 持久化' in visit(web, '/boards/1')
         assert docker('exec','-T','athena','id','-u') == '10001'
         with login(known, pub) as term:
@@ -193,6 +195,16 @@ try:
             term.wait('> ')
             term.send('boards')
             term.wait('站務公告')
+            term.wait('> ')
+            term.send('post 1')
+            term.wait('主旨: ')
+            term.send('Docker 升級後發文')
+            term.wait('句點。')
+            term.send('合成資料')
+            term.send('.')
+            term.wait('已發表')
+            term.wait('> ')
+        assert 'Docker 升級後發文' in visit(web, '/boards/1')
         with login(known, pub, 'reader') as term:
             term.wait('password: ')
             term.send(member_password)
