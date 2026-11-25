@@ -1,9 +1,6 @@
 package app
 
 import (
-	"athena-go/internal/reading"
-	"athena-go/internal/transport/web"
-	"golang.org/x/crypto/ssh"
 	"io"
 	"net/http/cookiejar"
 	"net/http/httptest"
@@ -11,6 +8,11 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"athena-go/internal/reading"
+	"athena-go/internal/transport/web"
+
+	"golang.org/x/crypto/ssh"
 )
 
 func TestPersonalReadingPersists(t *testing.T) {
@@ -20,7 +22,7 @@ func TestPersonalReadingPersists(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer func() { c.Close() }()
+	defer c.Close()
 	op, err := c.Bootstrap(ctx, "operator", "synthetic administrator password")
 	if err != nil {
 		t.Fatal(err)
@@ -53,10 +55,15 @@ func TestPersonalReadingPersists(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer c.Close()
 	for _, kind := range []reading.Kind{reading.Favorite, reading.Collection} {
 		items, err := c.Saved(ctx, member, kind)
 		if err != nil || len(items) != 1 {
 			t.Fatalf("saved %s: %+v %v", kind, items, err)
+		}
+		own, err := c.Saved(ctx, op, kind)
+		if err != nil || len(own) != 0 {
+			t.Fatalf("new member's %s list: %+v %v", kind, own, err)
 		}
 	}
 	state, err := c.ReadingState(ctx, member, post)
@@ -149,6 +156,12 @@ func TestPersonalReadingAcrossSSHAndWeb(t *testing.T) {
 	command("reading 1", "已讀 · 閱讀進度 75%")
 	post("/articles/1/collect", url.Values{"action": {"off"}}, "合成文章")
 	read("/reading", "目前沒有文章收藏")
+	post("/articles/1/collect", url.Values{"action": {"on"}}, "合成文章")
+	command("collections", "合成文章")
+	command("favorite 1 off", "已更新個人閱讀")
+	read("/reading", "目前沒有我的最愛看板")
+	post("/boards/1/favorite", url.Values{"action": {"on"}}, "合成看板")
+	command("favorites", "合成看板")
 	command("markread 1 off", "已更新個人閱讀")
 	read("/articles/1", "未讀 · 閱讀進度 75%")
 }
