@@ -3,6 +3,9 @@ package board
 import (
 	"context"
 	"errors"
+	"fmt"
+	"strings"
+	"unicode/utf8"
 
 	"athena-go/internal/article"
 	"athena-go/internal/identity"
@@ -17,7 +20,25 @@ const (
 	MemberAccess ReadAccess = true
 )
 
+type Status string
+
+const (
+	Active   Status = "active"
+	Archived Status = "archived"
+)
+
+// Metadata separates mutable presentation from the permanent board ID.
+type Metadata struct {
+	ID                                 int64
+	Name, Title, Category, Description string
+	Status                             Status
+}
+
+func DefaultName(id int64) string { return fmt.Sprintf("board-%d", id) }
+
 type Reader interface {
+	BoardDetails(context.Context, int64) (Metadata, error)
+	BoardsByCategory(context.Context, string) ([]Metadata, error)
 	Boards(context.Context) ([]article.Entry, error)
 	Board(context.Context, int64) (article.Entry, error)
 	Articles(context.Context, int64) ([]article.Entry, error)
@@ -28,6 +49,7 @@ type Catalog interface {
 	MemberReader(identity.Principal) Reader
 }
 type Manager interface {
+	UpdateMetadata(context.Context, identity.Principal, int64, Metadata) error
 	CreateBoard(context.Context, identity.Principal, string, bool) (int64, error)
 	AssignModerator(context.Context, identity.Principal, int64, string) error
 }
@@ -43,6 +65,7 @@ func validateCreation(p identity.Principal, title string) error {
 }
 
 type Repository interface {
+	SaveMetadata(context.Context, identity.Principal, int64, Metadata) error
 	InsertBoard(context.Context, identity.Principal, string, bool) (int64, error)
 	AddModerator(context.Context, identity.Principal, int64, string) error
 }
@@ -60,6 +83,21 @@ func (s Service) AssignModerator(ctx context.Context, p identity.Principal, boar
 		return identity.ErrDenied
 	}
 	return s.store.AddModerator(ctx, p, boardID, name)
+}
+
+func (s Service) UpdateMetadata(ctx context.Context, p identity.Principal, id int64, m Metadata) error {
+	if !p.Staff {
+		return identity.ErrDenied
+	}
+	if !article.ValidTitle(m.Name) || !article.ValidTitle(m.Title) ||
+		strings.TrimSpace(m.Name) != m.Name ||
+		(strings.HasPrefix(m.Name, "board-") && m.Name != DefaultName(id)) ||
+		(m.Category != "" && !article.ValidTitle(m.Category)) ||
+		!utf8.ValidString(m.Description) || len(m.Description) > article.MaxBodyBytes ||
+		(m.Status != Active && m.Status != Archived) {
+		return article.ErrInvalidText
+	}
+	return s.store.SaveMetadata(ctx, p, id, m)
 }
 
 var _ Manager = Service{}

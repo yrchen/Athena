@@ -17,7 +17,7 @@ M1 已建立 [GitLab milestone](https://gitlab.atcity.org/yrchen/Athena/-/milest
 | FIX-TELNET-VISIBILITY | [#17 M1 修正：Telnet 已開文章的可見性一致性](https://gitlab.atcity.org/yrchen/Athena/-/issues/17) | 待執行 |
 | FIX-ANSI-STATE | [#18 M1 修正：終端 ANSI 狀態管理](https://gitlab.atcity.org/yrchen/Athena/-/issues/18) | 待執行 |
 
-O01–O04 為跨階段維運條件，M1 先納入各 R 項目的適用驗收，避免重複既有 #6、#10 的工作。M2–M8 保留以下規劃，尚未建立對應議題。
+O01–O04 為跨階段維運條件，M1 先納入各 R 項目的適用驗收，避免重複既有 #6、#10 的工作。M2 已建立下列對應議題，M3–M8 保留以下規劃。
 
 ## 相依關係與階段
 
@@ -50,6 +50,8 @@ flowchart LR
 既有整合分支記錄的 Telnet 文章可見性快取與 ANSI 狀態擴張問題須另立修正項目；先建立重現測試再修正，不將它們混入純搬移。公開服務正式驗收前確認已修正，不把既有 PASS 視為問題已解決。
 
 ## M2：核心資料模型及權限
+
+M2 已建立 [GitLab milestone](https://gitlab.atcity.org/yrchen/Athena/-/milestones/2)，R07–R10 分別為 [R07 #19](https://gitlab.atcity.org/yrchen/Athena/-/issues/19)、[R08 #20](https://gitlab.atcity.org/yrchen/Athena/-/issues/20)、[R09 #21](https://gitlab.atcity.org/yrchen/Athena/-/issues/21)、[R10 #22](https://gitlab.atcity.org/yrchen/Athena/-/issues/22)。M1 合併至整合分支的基準為 8e822e63eec62466e37ea551683d9e0c5988b504。
 
 | ID | 工作範圍 | 相依 | 驗收 |
 |---|---|---|---|

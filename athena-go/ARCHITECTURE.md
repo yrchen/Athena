@@ -1,6 +1,6 @@
 # Athena Go 版架構
 
-本文件描述 M1 重構後的程式結構；不包含 M2–M8 的規劃功能。目標演進見 [重構規劃](../docs/REFACTORING.md)。
+本文件描述 M1 重構與 M2 R07 看板模型完成後的程式結構；其餘 M2–M8 仍為規劃功能。目標演進見 [重構規劃](../docs/REFACTORING.md)。
 
 Athena Go 版仍為單一程序：**Telnet 與 Web 只能透過訪客讀取契約查詢，SSH 經領域契約提供會員與站務操作，SQLite 保存持久資料。** 管理 CLI 由同一個執行檔提供。
 
@@ -38,8 +38,12 @@ flowchart LR
 | Web | [transport/web](internal/transport/web/web.go) 建立公開閱讀路由與 HTML 模板，只接受訪客 Reader。 |
 | 終端與編碼 | [terminal](internal/terminal/layout.go)、[encoding](internal/encoding/encoding.go)，不依賴網路、SQL 或 app。 |
 | 領域服務、契約與驗證 | [identity](internal/identity/identity.go)、[board](internal/board/board.go)、[article](internal/article/article.go)、[mail](internal/mail/mail.go)、[administration](internal/administration/moderation.go)。 |
-| 資料庫與交易 | [storage/sqlite](internal/storage/sqlite/store.go) 開啟資料庫、執行 migration 並實作查詢及交易；`PRAGMA user_version` 維持 5。 |
+| 資料庫與交易 | [storage/sqlite](internal/storage/sqlite/store.go) 開啟資料庫、執行 migration 並實作查詢及交易；`PRAGMA user_version` 為 6（R07 看板 metadata）。 |
 | 舊站匯入與維運 | [legacy](internal/legacy/legacy.go) 唯讀掃描；[匯入 adapter](internal/storage/sqlite/legacy.go) 寫入內容與來源資訊；[快照與檢查](internal/storage/sqlite/maintenance.go) 使用獨立 SQLite 連線。 |
+
+## 看板核心模型（R07）
+
+看板永久 ID 與名稱、標題、分類、說明、狀態分開。原看板與文章 ID 不變，既有 URL 仍以永久 ID 尋址。版本 6 migration 補上欄位，既有及新建看板預設名稱為 board-<ID>；board- 前綴保留給系統預設名稱，舊站來源名稱仍由 legacy 映射保存。站務可透過 board 領域服務更新 metadata；分類查詢由相同 Reader 契約提供，維持現有讀取規則。active／archived 目前只記錄狀態，不在 R07 改變公開／會員讀取或內容刪除規則（R08／R10 另行實作）。
 
 ## 查詢與權限
 

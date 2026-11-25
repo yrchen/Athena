@@ -37,7 +37,8 @@ func (c *Catalog) ImportLegacy(ctx context.Context, directory, format string, se
 			if !errors.Is(err, sql.ErrNoRows) {
 				return err
 			}
-			if err := tx.QueryRowContext(ctx, "INSERT INTO boards(title,public) VALUES (?,1) RETURNING id", board.Title).Scan(&boardID); err != nil {
+			boardID, err = insertBoard(ctx, tx, board.Title, true)
+			if err != nil {
 				return err
 			}
 			_, err = tx.ExecContext(ctx, "INSERT INTO legacy_boards VALUES (?,?,?)", board.Name, boardID, board.Position)
