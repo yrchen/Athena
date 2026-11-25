@@ -29,6 +29,11 @@ type webPage struct {
 	Board                    int64
 	BoardTitle               string
 	Article                  bool
+	ArticleID                int64
+	CanReply                 bool
+	Inbox, MailView          bool
+	Home, MailSent           bool
+	MailBody, MailByline     string
 	Byline                   string
 	Body                     []articleRun
 	Reactions                []webReaction
@@ -56,7 +61,7 @@ func Handler(guest board.Reader) http.Handler {
 			return
 		}
 		items, err := readerFor(r).BoardsPage(r.Context(), number)
-		showList(w, r, webPage{Title: "公開看板", Number: number}, "/boards/", items, err)
+		showList(w, r, webPage{Title: "公開看板", Home: true, Number: number}, "/boards/", items, err)
 	})
 	routes.HandleFunc("GET /search", func(w http.ResponseWriter, r *http.Request) {
 		params, err := url.ParseQuery(r.URL.RawQuery)
@@ -145,7 +150,7 @@ func Handler(guest board.Reader) http.Handler {
 			Reactions:  renderReactions(reactions),
 			BoardTitle: contentpkg.PlainText(entry.Title),
 			Title:      contentpkg.PlainText(article.Title), Board: article.BoardID, Article: true,
-			Byline: article.Byline(), Body: renderArticle(article.Body),
+			Byline: article.Byline(), Body: renderArticle(article.Body), ArticleID: article.ID, CanReply: article.ReplyTo == nil && !article.Deleted,
 		})
 	})
 	return withHeaders(routes)
@@ -213,7 +218,7 @@ func showPage(w http.ResponseWriter, r *http.Request, page webPage) {
 	if state, ok := r.Context().Value(memberContextKey{}).(memberContext); ok {
 		page.Members = true
 		page.Account = state.principal.Name
-		if page.Account != "" && page.Title == "公開看板" && page.Board == 0 && !page.Article && !page.Search {
+		if page.Account != "" && page.Home {
 			page.Title = "會員看板"
 		}
 	}

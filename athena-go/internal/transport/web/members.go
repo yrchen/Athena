@@ -8,11 +8,15 @@ import (
 	"sync"
 	"time"
 
+	"athena-go/internal/article"
 	"athena-go/internal/board"
 	"athena-go/internal/identity"
+	"athena-go/internal/mail"
 )
 
 type MemberBackend interface {
+	article.Writer
+	mail.Mailbox
 	board.Catalog
 	Authenticate(context.Context, string, string) (identity.Principal, error)
 	CheckSession(context.Context, identity.Principal) error
@@ -111,6 +115,7 @@ func MemberHandler(backend MemberBackend, secure bool) http.Handler {
 		http.SetCookie(w, memberCookie("", secure, -1))
 		http.Redirect(w, r, "/", http.StatusSeeOther)
 	})
+	registerWriting(routes, backend)
 	protected := http.NewCrossOriginProtection().Handler(routes)
 	return withHeaders(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		state := memberContext{}
