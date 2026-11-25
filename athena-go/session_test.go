@@ -1,6 +1,8 @@
 package main
 
 import (
+	"athena-go/internal/encoding"
+	termutil "athena-go/internal/terminal"
 	"bufio"
 	"bytes"
 	"fmt"
@@ -153,7 +155,7 @@ func TestDecodeArticlePreservesTextAroundInvalidBytes(t *testing.T) {
 	} {
 		t.Run(item.encoding, func(t *testing.T) {
 			var offsets []int
-			got, err := decodeArticle(item.raw, item.encoding, func(offset int) {
+			got, err := encoding.DecodeArticle(item.raw, item.encoding, func(offset int) {
 				offsets = append(offsets, offset)
 			})
 			if err != nil || got != "A? 中?" || !slices.Equal(offsets, []int{1, len(item.raw) - 1}) {
@@ -162,7 +164,7 @@ func TestDecodeArticlePreservesTextAroundInvalidBytes(t *testing.T) {
 		})
 	}
 	var logs []string
-	got := prepareBig5("中🐱文", "測試文章", func(format string, values ...any) {
+	got := encoding.PrepareBig5("中🐱文", "測試文章", func(format string, values ...any) {
 		logs = append(logs, fmt.Sprintf(format, values...))
 	})
 	if got != "中?文" || !slices.Equal(logs, []string{"測試文章: UTF-8 位元組位置 3 無法以 Big5 顯示"}) {
@@ -173,12 +175,12 @@ func TestDecodeArticlePreservesTextAroundInvalidBytes(t *testing.T) {
 func TestWrapUsesTerminalColumns(t *testing.T) {
 	const yellow = "\x1b[33m"
 	content := strings.Repeat("中", 39) + "a"
-	got := articleLines(yellow + content + "文B" + resetStyle)
-	want := []string{yellow + content, yellow + "文B" + resetStyle}
+	got := termutil.ArticleLines(yellow + content + "文B" + termutil.ResetStyle)
+	want := []string{yellow + content, yellow + "文B" + termutil.ResetStyle}
 	if !slices.Equal(got, want) {
 		t.Fatalf("換行 %q，預期 %q", got, want)
 	}
-	if got := clipTitle(content+"文B", columns); got != content {
+	if got := termutil.ClipTitle(content+"文B", termutil.Columns); got != content {
 		t.Fatalf("標題截斷 %q", got)
 	}
 }

@@ -1,4 +1,4 @@
-package main
+package terminal
 
 import (
 	"regexp"
@@ -9,9 +9,14 @@ import (
 	"golang.org/x/text/width"
 )
 
+const (
+	Columns    = 80
+	ResetStyle = "\x1b[0m"
+)
+
 var sgr = regexp.MustCompile("^\x1b\\[[0-9;]*m")
 
-func runeColumns(char rune) int {
+func RuneColumns(char rune) int {
 	if unicode.Is(unicode.M, char) || unicode.Is(unicode.Cf, char) {
 		return 0
 	}
@@ -23,13 +28,13 @@ func runeColumns(char rune) int {
 	}
 }
 
-func clipTitle(text string, limit int) string {
+func ClipTitle(text string, limit int) string {
 	var line strings.Builder
 	for _, char := range text {
 		if unicode.IsControl(char) {
 			continue
 		}
-		size := runeColumns(char)
+		size := RuneColumns(char)
 		if size > limit {
 			break
 		}
@@ -39,7 +44,7 @@ func clipTitle(text string, limit int) string {
 	return line.String()
 }
 
-func articleLines(text string) []string {
+func ArticleLines(text string) []string {
 	var lines []string
 	var line strings.Builder
 	activeStyle := ""
@@ -55,7 +60,7 @@ func articleLines(text string) []string {
 	for len(text) > 0 {
 		if text[0] == 27 {
 			if style := sgr.FindString(text); style != "" {
-				if style == resetStyle || style == "\x1b[m" {
+				if style == ResetStyle || style == "\x1b[m" {
 					activeStyle = ""
 				} else {
 					activeStyle += style
@@ -77,8 +82,8 @@ func articleLines(text string) []string {
 		if unicode.IsControl(char) {
 			continue
 		}
-		cells := runeColumns(char)
-		if used+cells > columns {
+		cells := RuneColumns(char)
+		if used+cells > Columns {
 			nextLine()
 		}
 		line.WriteRune(char)

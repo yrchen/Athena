@@ -1,6 +1,7 @@
 package main
 
 import (
+	termutil "athena-go/internal/terminal"
 	"bufio"
 	"context"
 	"errors"
@@ -137,7 +138,7 @@ func (term *console) line(limit int) (string, error) {
 				last := line[len(line)-1]
 				length -= len(string(last))
 				line = line[:len(line)-1]
-				if err := term.print(strings.Repeat("\b \b", runeColumns(last))); err != nil {
+				if err := term.print(strings.Repeat("\b \b", termutil.RuneColumns(last))); err != nil {
 					return "", err
 				}
 			}

@@ -1,6 +1,8 @@
 package main
 
 import (
+	"athena-go/internal/encoding"
+	termutil "athena-go/internal/terminal"
 	"bufio"
 	"context"
 	"database/sql"
@@ -13,9 +15,7 @@ import (
 )
 
 const (
-	columns     = 80
 	contentRows = 20
-	resetStyle  = "\x1b[0m"
 	clearScreen = "\x1b[0m\x1b[2J\x1b[H"
 )
 
@@ -81,7 +81,7 @@ func runSession(ctx context.Context, conn io.ReadWriter, catalog *catalog, repor
 		if err != nil {
 			return err
 		}
-		if pressed == keyQuit {
+		if pressed == termutil.KeyQuit {
 			return s.write(clearScreen + "下次見！\n")
 		}
 		if err := s.navigate(ctx, pressed); err != nil {
@@ -108,17 +108,17 @@ func (s *session) screen() string {
 	screen.WriteString(clearScreen)
 	switch s.level {
 	case 0:
-		screen.WriteString("\x1b[1;36m雅典娜 BBS／公開看板" + resetStyle + "\n\n")
+		screen.WriteString("\x1b[1;36m雅典娜 BBS／公開看板" + termutil.ResetStyle + "\n\n")
 		writeList(&screen, s.boardIndex, s.boards)
 	case 1:
 		current := s.boards[s.boardIndex]
-		screen.WriteString("\x1b[1;36m看板：" + clipTitle(current.title, columns-6) + resetStyle + "\n\n")
+		screen.WriteString("\x1b[1;36m看板：" + termutil.ClipTitle(current.title, termutil.Columns-6) + termutil.ResetStyle + "\n\n")
 		writeList(&screen, s.articleIndex, s.articles)
 	case 2:
-		screen.WriteString("\x1b[1;36m" + clipTitle(s.articleTitle, columns) + resetStyle + "\n\n")
+		screen.WriteString("\x1b[1;36m" + termutil.ClipTitle(s.articleTitle, termutil.Columns) + termutil.ResetStyle + "\n\n")
 		start := s.page * contentRows
 		for _, line := range s.lines[start:min(len(s.lines), start+contentRows)] {
-			screen.WriteString(line + resetStyle + "\n")
+			screen.WriteString(line + termutil.ResetStyle + "\n")
 		}
 		fmt.Fprintf(&screen, "\n第 %d/%d 頁　PgUp/PgDn 翻頁　左鍵返回　Q 離站", s.page+1, s.lastPage()+1)
 	}
@@ -136,7 +136,7 @@ func writeList(screen *strings.Builder, selected int, entries []catalogEntry) {
 		if i == selected {
 			prefix = "\x1b[1;33m> "
 		}
-		screen.WriteString(prefix + clipTitle(entries[i].title, columns-2) + resetStyle + "\n")
+		screen.WriteString(prefix + termutil.ClipTitle(entries[i].title, termutil.Columns-2) + termutil.ResetStyle + "\n")
 	}
 	screen.WriteString("\n上下鍵選擇　Enter 開啟　左鍵返回　Q 離站")
 }
@@ -149,7 +149,7 @@ func (s *session) listTitles(entries []catalogEntry, kind string) []catalogEntry
 	if s.big5 {
 		for i := range entries {
 			entry := &entries[i]
-			entry.title = prepareBig5(entry.title, fmt.Sprintf("%s %d 標題", kind, entry.id), s.report)
+			entry.title = encoding.PrepareBig5(entry.title, fmt.Sprintf("%s %d 標題", kind, entry.id), s.report)
 		}
 	}
 	return entries
@@ -165,10 +165,10 @@ func (s *session) loadArticles(ctx context.Context) error {
 	return nil
 }
 
-func (s *session) navigate(ctx context.Context, pressed key) error {
+func (s *session) navigate(ctx context.Context, pressed termutil.Key) error {
 	switch s.level {
 	case 0:
-		if pressed == keyOpen && len(s.boards) > 0 {
+		if pressed == termutil.KeyOpen && len(s.boards) > 0 {
 			s.articleIndex = 0
 			if err := s.loadArticles(ctx); err != nil {
 				return err
@@ -179,9 +179,9 @@ func (s *session) navigate(ctx context.Context, pressed key) error {
 		}
 	case 1:
 		switch {
-		case pressed == keyBack:
+		case pressed == termutil.KeyBack:
 			s.level = 0
-		case pressed == keyOpen && len(s.articles) > 0:
+		case pressed == termutil.KeyOpen && len(s.articles) > 0:
 			entry := s.articles[s.articleIndex]
 			article, err := s.reader.article(ctx, entry.id)
 			if errors.Is(err, sql.ErrNoRows) {
@@ -196,10 +196,10 @@ func (s *session) navigate(ctx context.Context, pressed key) error {
 				body = byline + "\n\n" + body
 			}
 			if s.big5 {
-				s.articleTitle = prepareBig5(article.title, fmt.Sprintf("文章 %d 標題", entry.id), s.report)
-				body = prepareBig5(body, fmt.Sprintf("文章 %d 內文", entry.id), s.report)
+				s.articleTitle = encoding.PrepareBig5(article.title, fmt.Sprintf("文章 %d 標題", entry.id), s.report)
+				body = encoding.PrepareBig5(body, fmt.Sprintf("文章 %d 內文", entry.id), s.report)
 			}
-			s.lines = articleLines(body)
+			s.lines = termutil.ArticleLines(body)
 			s.page = 0
 			s.level = 2
 		default:
@@ -207,22 +207,22 @@ func (s *session) navigate(ctx context.Context, pressed key) error {
 		}
 	case 2:
 		switch pressed {
-		case keyBack:
+		case termutil.KeyBack:
 			s.level = 1
-		case keyDown, keyNextPage, keyOpen:
+		case termutil.KeyDown, termutil.KeyNextPage, termutil.KeyOpen:
 			s.page = min(s.page+1, s.lastPage())
-		case keyUp, keyPrevPage:
+		case termutil.KeyUp, termutil.KeyPrevPage:
 			s.page = max(s.page-1, 0)
 		}
 	}
 	return nil
 }
 
-func move(index, total int, pressed key) int {
+func move(index, total int, pressed termutil.Key) int {
 	switch pressed {
-	case keyUp:
+	case termutil.KeyUp:
 		return max(index-1, 0)
-	case keyDown:
+	case termutil.KeyDown:
 		return min(index+1, max(total-1, 0))
 	default:
 		return index

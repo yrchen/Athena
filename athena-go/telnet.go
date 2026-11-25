@@ -1,6 +1,7 @@
 package main
 
 import (
+	termutil "athena-go/internal/terminal"
 	"bufio"
 	"io"
 	"strings"
@@ -120,64 +121,4 @@ func (term *terminal) readLine() (string, error) {
 	}
 }
 
-type key byte
-
-const (
-	keyUp key = iota + 1
-	keyDown
-	keyOpen
-	keyBack
-	keyNextPage
-	keyPrevPage
-	keyQuit
-)
-
-func (term *terminal) readKey() (key, error) {
-	for {
-		char, err := term.readByte()
-		if err != nil {
-			return 0, err
-		}
-		switch char {
-		case '\n':
-			return keyOpen, nil
-		case 'q', 'Q', 3:
-			return keyQuit, nil
-		case ' ':
-			return keyNextPage, nil
-		case 27:
-			prefix, err := term.readByte()
-			if err != nil {
-				return 0, err
-			}
-			if prefix != '[' && prefix != 'O' {
-				continue
-			}
-			code, err := term.readByte()
-			if err != nil {
-				return 0, err
-			}
-			switch code {
-			case 'A':
-				return keyUp, nil
-			case 'B':
-				return keyDown, nil
-			case 'C':
-				return keyOpen, nil
-			case 'D':
-				return keyBack, nil
-			case '5', '6':
-				suffix, err := term.readByte()
-				if err != nil {
-					return 0, err
-				}
-				if suffix == '~' {
-					if code == '5' {
-						return keyPrevPage, nil
-					}
-					return keyNextPage, nil
-				}
-			}
-		}
-	}
-}
+func (term *terminal) readKey() (termutil.Key, error) { return termutil.ReadKey(term.readByte) }

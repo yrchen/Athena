@@ -1,6 +1,7 @@
 package main
 
 import (
+	"athena-go/internal/encoding"
 	"bytes"
 	"context"
 	"crypto/sha256"
@@ -86,7 +87,7 @@ func (r *legacyReport) note(source, message string) {
 func (r *legacyReport) decode(source string, raw []byte, offset int) string {
 	errorsInField := 0
 	first := 0
-	value, _ := decodeArticle(raw, "Big5", func(relative int) {
+	value, _ := encoding.DecodeArticle(raw, "Big5", func(relative int) {
 		if errorsInField == 0 {
 			first = offset + relative
 		}
