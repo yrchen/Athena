@@ -92,11 +92,11 @@ func TestGuestReadsBig5Article(t *testing.T) {
 					t.Errorf("缺少 %q，收到 %q", content, output)
 				}
 			}
-			negotiation := make([]byte, 12)
+			negotiation := make([]byte, 15)
 			if _, err := io.ReadFull(in, negotiation); err != nil {
 				t.Fatal(err)
 			}
-			if !bytes.Equal(negotiation, []byte{255, 251, 0, 255, 251, 1, 255, 251, 3, 255, 253, 3}) {
+			if !bytes.Equal(negotiation, []byte{255, 251, 0, 255, 251, 1, 255, 251, 3, 255, 253, 3, 255, 253, 31}) {
 				t.Fatalf("Telnet 協商 %v", negotiation)
 			}
 			readThrough("1) Big5  2) UTF-8 [1] ")

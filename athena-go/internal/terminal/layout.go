@@ -44,13 +44,25 @@ func ClipTitle(text string, limit int) string {
 	return line.String()
 }
 
-func ArticleLines(text string) []string {
+func ArticleLines(text string) []string { return ArticleLinesWidth(text, Columns) }
+
+func ArticleLinesWidth(text string, columns int) []string {
+	lines, _ := ArticleLayout(text, columns)
+	return lines
+}
+
+// ArticleLayout returns rendered lines and their original byte offsets.
+func ArticleLayout(text string, columns int) ([]string, []int) {
+	columns = max(2, columns)
 	var lines []string
 	var line strings.Builder
 	var activeStyle styleState
 	used := 0
 	text = strings.TrimSuffix(text, "\n")
-	nextLine := func() {
+	total := len(text)
+	offsets := []int{0}
+	nextLine := func(offset int) {
+		offsets = append(offsets, offset)
 		lines = append(lines, line.String())
 		line.Reset()
 		line.WriteString(activeStyle.prefix())
@@ -69,7 +81,7 @@ func ArticleLines(text string) []string {
 		char, size := utf8.DecodeRuneInString(text)
 		text = text[size:]
 		if char == '\n' {
-			nextLine()
+			nextLine(total - len(text))
 			continue
 		}
 		if char == '\t' {
@@ -79,11 +91,11 @@ func ArticleLines(text string) []string {
 			continue
 		}
 		cells := RuneColumns(char)
-		if used+cells > Columns {
-			nextLine()
+		if used+cells > columns {
+			nextLine(total - len(text) - size)
 		}
 		line.WriteRune(char)
 		used += cells
 	}
-	return append(lines, line.String())
+	return append(lines, line.String()), offsets
 }

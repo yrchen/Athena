@@ -19,12 +19,14 @@ const (
 	binaryTransmission = 0
 	echo               = 1
 	suppressGoAhead    = 3
+	naws               = 31
 )
 
 type terminal struct {
 	input   *bufio.Reader
 	output  io.Writer
 	afterCR bool
+	size    termutil.SizeTracker
 }
 
 func (term *terminal) readByte() (byte, error) {
@@ -71,10 +73,16 @@ func (term *terminal) control(command byte) error {
 		switch {
 		case command == do && option != binaryTransmission && option != echo && option != suppressGoAhead:
 			return term.send(iac, wont, option)
-		case command == will && option != suppressGoAhead:
+		case command == will && option != suppressGoAhead && option != naws:
 			return term.send(iac, dont, option)
 		}
 	case sub:
+		option, err := term.input.ReadByte()
+		if err != nil {
+			return err
+		}
+		var data [4]byte
+		count := 0
 		for {
 			char, err := term.input.ReadByte()
 			if err != nil {
@@ -82,9 +90,24 @@ func (term *terminal) control(command byte) error {
 			}
 			if char == iac {
 				end, err := term.input.ReadByte()
-				if err != nil || end == endSub {
+				if err != nil {
 					return err
 				}
+				if end == endSub {
+					if option == naws && count == len(data) {
+						term.size.Set(int(data[0])*256+int(data[1]), int(data[2])*256+int(data[3]))
+					}
+					return nil
+				}
+				if end != iac {
+					continue
+				}
+			}
+			if count < len(data) {
+				data[count] = char
+			}
+			if count <= len(data) {
+				count++
 			}
 		}
 	}

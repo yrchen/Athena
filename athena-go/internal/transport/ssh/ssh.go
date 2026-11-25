@@ -94,16 +94,21 @@ func Serve(ctx context.Context, conn net.Conn, config *ssh.ServerConfig, c Backe
 		go func() {
 			defer session.Close()
 			defer stream.Close()
+			size := &termutil.SizeTracker{}
 			for req := range requests {
 				switch req.Type {
 				case "pty-req", "window-change":
-					req.Reply(true, nil)
+					req.Reply(applySizeRequest(req, size), nil)
 				case "shell":
 					if err := req.Reply(true, nil); err != nil {
 						return
 					}
-					go ssh.DiscardRequests(requests)
-					runConsole(ctx, stream, c, p)
+					go func() {
+						for change := range requests {
+							change.Reply(applySizeRequest(change, size), nil)
+						}
+					}()
+					runConsole(ctx, stream, c, p, size)
 					stream.SendRequest("exit-status", false, ssh.Marshal(struct{ Status uint32 }{0}))
 					return
 				default:
@@ -114,12 +119,37 @@ func Serve(ctx context.Context, conn net.Conn, config *ssh.ServerConfig, c Backe
 	}
 }
 
+func applySizeRequest(req *ssh.Request, size *termutil.SizeTracker) bool {
+	switch req.Type {
+	case "pty-req":
+		var p struct {
+			Terminal                     string
+			Columns, Rows, Width, Height uint32
+			Modes                        string
+		}
+		if ssh.Unmarshal(req.Payload, &p) != nil {
+			return false
+		}
+		size.Set(int(p.Columns), int(p.Rows))
+		return true
+	case "window-change":
+		var p struct{ Columns, Rows, Width, Height uint32 }
+		if ssh.Unmarshal(req.Payload, &p) != nil {
+			return false
+		}
+		size.Set(int(p.Columns), int(p.Rows))
+		return true
+	}
+	return false
+}
+
 var errInputLarge = errors.New("輸入過長")
 
 type console struct {
 	input   *bufio.Reader
 	out     io.Writer
 	afterCR bool
+	size    *termutil.SizeTracker
 }
 
 func (term *console) print(text string) error {
@@ -175,8 +205,8 @@ func (term *console) line(limit int) (string, error) {
 	}
 }
 
-func runConsole(ctx context.Context, conn io.ReadWriter, c Backend, p identity.Principal) {
-	term := &console{input: bufio.NewReader(conn), out: conn}
+func runConsole(ctx context.Context, conn io.ReadWriter, c Backend, p identity.Principal, size *termutil.SizeTracker) {
+	term := &console{input: bufio.NewReader(conn), out: conn, size: size}
 	if term.print("Athena BBS／UTF-8 SSH，輸入 help 查看指令。\n") != nil {
 		return
 	}
@@ -253,7 +283,7 @@ func consoleCommand(ctx context.Context, c Backend, p identity.Principal, term *
 				return b, nil
 			}
 		}
-		if err := browse.Run(ctx, reader, term.print, func() (termutil.Key, error) { return termutil.ReadKey(readByte) }, false, "會員看板", "Q 返回指令", func(string, ...any) {}); err != nil {
+		if err := browse.Run(ctx, reader, term.print, func() (termutil.Key, error) { return termutil.ReadKey(readByte) }, false, "會員看板", "Q 返回指令", term.size.Get, func(string, ...any) {}); err != nil {
 			return err
 		}
 		return term.print("\n")
