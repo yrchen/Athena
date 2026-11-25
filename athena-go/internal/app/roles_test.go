@@ -52,7 +52,7 @@ func TestSiteRolesAndMultipleBoardAssignments(t *testing.T) {
 	if got, err := c.MemberReader(member).Boards(ctx); err != nil || len(got) != 2 {
 		t.Fatalf("會員清單：%+v, %v", got, err)
 	}
-	var privatePost int64
+	var privatePost, publicPost int64
 	for _, id := range []int64{public, private} {
 		post, err := c.Post(ctx, member, id, 0, "合成文章", "合成內文")
 		if err != nil {
@@ -60,6 +60,8 @@ func TestSiteRolesAndMultipleBoardAssignments(t *testing.T) {
 		}
 		if id == private {
 			privatePost = post
+		} else {
+			publicPost = post
 		}
 		if err := c.Moderate(ctx, moderator, post, true, "合成板務紀錄"); err != nil {
 			t.Fatal(err)
@@ -76,6 +78,12 @@ func TestSiteRolesAndMultipleBoardAssignments(t *testing.T) {
 	}
 	if err := c.Moderate(ctx, moderator, privatePost, true, "板務操作"); !errors.Is(err, identity.ErrDenied) {
 		t.Fatalf("未指派板主的角色限制：%v", err)
+	}
+	if err := c.Moderate(ctx, moderator, publicPost, true, "仍受指派看板"); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.Moderate(ctx, moderator, publicPost, false, "恢復"); err != nil {
+		t.Fatal(err)
 	}
 	if err := c.SetStaff(ctx, manager, member.Name, true); !errors.Is(err, identity.ErrDenied) {
 		t.Fatalf("站務任免角色限制：%v", err)
