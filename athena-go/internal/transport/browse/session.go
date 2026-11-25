@@ -21,7 +21,14 @@ type session struct {
 	write            func(string) error
 	dimensions       func() termutil.Size
 	size             termutil.Size
-	readKey          func() (termutil.Key, error)
+	readByte         func() (byte, error)
+	search           board.Search
+	searchResults    []contentpkg.Entry
+	searchIndex      int
+	searchNumber     int64
+	searchNext       bool
+	searchBoard      *contentpkg.Entry
+	searchArticle    bool
 	heading          string
 	quitLabel        string
 	reader           board.Reader
@@ -43,8 +50,8 @@ type session struct {
 	resizeAnchor     *int
 }
 
-func Run(ctx context.Context, reader board.Reader, write func(string) error, readKey func() (termutil.Key, error), big5 bool, heading, quitLabel string, dimensions func() termutil.Size, report func(string, ...any)) error {
-	s := session{reader: reader, write: write, readKey: readKey, big5: big5, heading: heading, quitLabel: quitLabel, dimensions: dimensions, size: termutil.Size{}.Normalized(), report: report}
+func Run(ctx context.Context, reader board.Reader, write func(string) error, readByte func() (byte, error), big5 bool, heading, quitLabel string, dimensions func() termutil.Size, report func(string, ...any)) error {
+	s := session{reader: reader, write: write, readByte: readByte, big5: big5, heading: heading, quitLabel: quitLabel, dimensions: dimensions, size: termutil.Size{}.Normalized(), report: report}
 	boards, err := s.reader.Boards(ctx)
 	if err != nil {
 		return err
@@ -60,7 +67,7 @@ func Run(ctx context.Context, reader board.Reader, write func(string) error, rea
 		if err := s.write(s.screen()); err != nil {
 			return err
 		}
-		pressed, err := s.readKey()
+		pressed, err := termutil.ReadKey(s.readByte)
 		if err != nil {
 			return err
 		}
@@ -96,7 +103,7 @@ func (s *session) screen() string {
 	case 0:
 		screen.WriteString("\x1b[1;36m雅典娜 BBS／" + s.heading + termutil.ResetStyle + "\n\n")
 		s.writeList(&screen, s.boardIndex, s.boards)
-		screen.WriteString("　C 分類")
+		screen.WriteString("　S 搜尋 C 分類")
 	case 3:
 		screen.WriteString("雅典娜 BBS／看板分類" + termutil.ResetStyle + "\n\n")
 		entries := []contentpkg.Entry{{Title: "全部看板"}}
@@ -108,8 +115,18 @@ func (s *session) screen() string {
 			entries = append(entries, contentpkg.Entry{Title: title})
 		}
 		s.writeList(&screen, s.categoryIndex, s.listTitles(entries, "分類"))
+	case 4:
+		screen.WriteString("雅典娜 BBS／搜尋結果\n\n")
+		s.writeList(&screen, s.searchIndex, s.searchResults)
+		if s.searchNumber > 1 {
+			screen.WriteString(" P 上頁")
+		}
+		if s.searchNext {
+			screen.WriteString(" N 下頁")
+		}
+		fmt.Fprintf(&screen, " 搜尋頁 %d", s.searchNumber)
 	case 1:
-		current := s.boards[s.boardIndex]
+		current := s.currentBoard()
 		screen.WriteString("\x1b[1;36m看板：" + termutil.ClipTitle(current.Title, s.columns()-6) + termutil.ResetStyle + "\n\n")
 		s.writeList(&screen, s.articleIndex, s.articles)
 	case 2:
@@ -212,7 +229,7 @@ func (s *session) selectCategory(ctx context.Context, index int) error {
 }
 
 func (s *session) loadArticles(ctx context.Context) error {
-	articles, err := s.reader.Articles(ctx, s.boards[s.boardIndex].ID)
+	articles, err := s.reader.Articles(ctx, s.currentBoard().ID)
 	if err != nil {
 		return err
 	}
@@ -224,6 +241,9 @@ func (s *session) loadArticles(ctx context.Context) error {
 func (s *session) navigate(ctx context.Context, pressed termutil.Key) error {
 	switch s.level {
 	case 0:
+		if pressed == termutil.KeySearch {
+			return s.startSearch(ctx)
+		}
 		if pressed == termutil.KeyCategories {
 			return s.loadCategories(ctx)
 		}
@@ -249,10 +269,17 @@ func (s *session) navigate(ctx context.Context, pressed termutil.Key) error {
 		default:
 			s.categoryIndex = move(s.categoryIndex, len(s.categories)+1, pressed, s.rows())
 		}
+	case 4:
+		return s.navigateSearch(ctx, pressed)
 	case 1:
 		switch {
 		case pressed == termutil.KeyBack:
-			s.level = 0
+			if s.searchBoard != nil {
+				s.searchBoard = nil
+				s.level = 4
+			} else {
+				s.level = 0
+			}
 		case pressed == termutil.KeyOpen && len(s.articles) > 0:
 			s.articleID = s.articles[s.articleIndex].ID
 			s.page = 0
@@ -264,6 +291,9 @@ func (s *session) navigate(ctx context.Context, pressed termutil.Key) error {
 		switch pressed {
 		case termutil.KeyBack:
 			s.clearArticle()
+			if s.level == 4 {
+				return s.loadSearch(ctx, s.searchNumber)
+			}
 			return s.loadArticles(ctx)
 		case termutil.KeyDown, termutil.KeyNextPage, termutil.KeyOpen:
 			s.resizeAnchor = nil
@@ -281,6 +311,9 @@ func (s *session) refreshArticle(ctx context.Context) error {
 	article, err := s.reader.Article(ctx, s.articleID)
 	if errors.Is(err, board.ErrNotFound) {
 		s.clearArticle()
+		if s.level == 4 {
+			return s.loadSearch(ctx, s.searchNumber)
+		}
 		return s.loadArticles(ctx)
 	}
 	if err != nil {
@@ -311,7 +344,12 @@ func (s *session) clearArticle() {
 	s.offsets = nil
 	s.resizeAnchor = nil
 	s.page = 0
-	s.level = 1
+	if s.searchArticle {
+		s.searchArticle = false
+		s.level = 4
+	} else {
+		s.level = 1
+	}
 }
 
 func move(index, total int, pressed termutil.Key, pageRows int) int {

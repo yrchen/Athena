@@ -25,16 +25,18 @@ type webLink struct {
 }
 
 type webPage struct {
-	Title          string
-	Board          int64
-	BoardTitle     string
-	Article        bool
-	Byline         string
-	Body           []articleRun
-	Reactions      []webReaction
-	Links          []webLink
-	Number         int64
-	Previous, Next string
+	Title                    string
+	Board                    int64
+	BoardTitle               string
+	Article                  bool
+	Byline                   string
+	Body                     []articleRun
+	Reactions                []webReaction
+	Links                    []webLink
+	Number                   int64
+	Previous, Next           string
+	Search                   bool
+	SearchField, SearchQuery string
 }
 
 func Handler(reader board.Reader) http.Handler {
@@ -46,6 +48,34 @@ func Handler(reader board.Reader) http.Handler {
 		}
 		items, err := reader.BoardsPage(r.Context(), number)
 		showList(w, r, webPage{Title: "公開看板", Number: number}, "/boards/", items, err)
+	})
+	routes.HandleFunc("GET /search", func(w http.ResponseWriter, r *http.Request) {
+		params, err := url.ParseQuery(r.URL.RawQuery)
+		if err != nil {
+			http.Error(w, "搜尋條件不合法", http.StatusBadRequest)
+			return
+		}
+		page := webPage{Title: "搜尋", Search: true, SearchField: params.Get("field"), SearchQuery: params.Get("q")}
+		if !params.Has("q") {
+			showPage(w, page)
+			return
+		}
+		search, err := (board.Search{Field: page.SearchField, Query: page.SearchQuery}).Validate()
+		if err != nil {
+			http.Error(w, "搜尋條件不合法", http.StatusBadRequest)
+			return
+		}
+		number, ok := pageNumber(w, r)
+		if !ok {
+			return
+		}
+		page.Number = number
+		items, err := reader.SearchPage(r.Context(), search, number)
+		prefix := "/articles/"
+		if search.Field == "board" {
+			prefix = "/boards/"
+		}
+		showList(w, r, page, prefix, items, err)
 	})
 	routes.HandleFunc("GET /boards/{id}", func(w http.ResponseWriter, r *http.Request) {
 		id, err := transport.PositiveID(r.PathValue("id"))
@@ -139,6 +169,12 @@ func pageNumber(w http.ResponseWriter, r *http.Request) (int64, bool) {
 	return 0, false
 }
 
+func pageURL(r *http.Request, number int64) string {
+	query := r.URL.Query()
+	query.Set("page", strconv.FormatInt(number, 10))
+	return r.URL.Path + "?" + query.Encode()
+}
+
 func showList(w http.ResponseWriter, r *http.Request, page webPage, prefix string, items board.Page, err error) {
 	if err != nil {
 		http.Error(w, "暫時無法取得清單", http.StatusInternalServerError)
@@ -149,10 +185,10 @@ func showList(w http.ResponseWriter, r *http.Request, page webPage, prefix strin
 		return
 	}
 	if page.Number > 1 {
-		page.Previous = r.URL.Path + "?page=" + strconv.FormatInt(page.Number-1, 10)
+		page.Previous = pageURL(r, page.Number-1)
 	}
 	if items.HasNext {
-		page.Next = r.URL.Path + "?page=" + strconv.FormatInt(page.Number+1, 10)
+		page.Next = pageURL(r, page.Number+1)
 	}
 	for _, entry := range items.Entries {
 		page.Links = append(page.Links, webLink{URL: prefix + strconv.FormatInt(entry.ID, 10), Title: contentpkg.PlainText(entry.Title)})

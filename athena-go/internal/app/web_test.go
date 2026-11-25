@@ -4,8 +4,10 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
+	"time"
 
 	"athena-go/internal/article"
 	"athena-go/internal/transport/web"
@@ -235,6 +237,43 @@ func TestWebBoundedPagination(t *testing.T) {
 				if strings.Contains(body, bad) {
 					t.Errorf("unexpected %q", bad)
 				}
+			}
+		})
+	}
+}
+
+func TestWebSharedSearch(t *testing.T) {
+	ctx := t.Context()
+	c, err := openStation(ctx, "", nil, t.Logf)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	op, err := c.Bootstrap(ctx, "operator", "synthetic administrator password")
+	if err != nil {
+		t.Fatal(err)
+	}
+	id, err := c.CreateBoard(ctx, op, "繁中討論", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	post, err := c.Post(ctx, op, id, 0, "春日合成標題", "海邊合成內文")
+	if err != nil {
+		t.Fatal(err)
+	}
+	entry, err := c.GuestReader().Article(ctx, post)
+	if err != nil {
+		t.Fatal(err)
+	}
+	day := time.Unix(*entry.CreatedAt, 0).UTC().Format("2006-01-02")
+	handler := web.Handler(c.GuestReader())
+	for _, tc := range []struct{ field, q, expected string }{{"board", "繁中", "繁中討論"}, {"board", "board-1", "繁中討論"}, {"title", "春日", "春日合成標題"}, {"author", "operator", "春日合成標題"}, {"body", "海邊", "春日合成標題"}, {"date", day, "春日合成標題"}, {"body", "找不到", "目前沒有項目"}} {
+		t.Run(tc.field+tc.q, func(t *testing.T) {
+			w := httptest.NewRecorder()
+			path := "/search?" + url.Values{"field": {tc.field}, "q": {tc.q}}.Encode()
+			handler.ServeHTTP(w, httptest.NewRequest(http.MethodGet, path, nil))
+			if w.Code != 200 || !strings.Contains(w.Body.String(), tc.expected) {
+				t.Fatalf("HTTP %d: expected %q", w.Code, tc.expected)
 			}
 		})
 	}

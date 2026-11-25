@@ -48,6 +48,7 @@ func PageOffset(number int64) (int64, error) {
 }
 
 type Reader interface {
+	SearchPage(context.Context, Search, int64) (Page, error)
 	BoardsPage(context.Context, int64) (Page, error)
 	ArticlesPage(context.Context, int64, int64) (Page, error)
 	Reactions(context.Context, int64) ([]article.Reaction, error)

@@ -11,6 +11,9 @@ const (
 	KeyPrevPage
 	KeyQuit
 	KeyCategories
+	KeySearch
+	KeySearchNext
+	KeySearchPrev
 )
 
 func ReadKey(readByte func() (byte, error)) (Key, error) {
@@ -22,6 +25,12 @@ func ReadKey(readByte func() (byte, error)) (Key, error) {
 		switch char {
 		case '\n':
 			return KeyOpen, nil
+		case 's', 'S':
+			return KeySearch, nil
+		case 'n', 'N':
+			return KeySearchNext, nil
+		case 'p', 'P':
+			return KeySearchPrev, nil
 		case 'c', 'C':
 			return KeyCategories, nil
 		case 'q', 'Q', 3:

@@ -103,6 +103,20 @@ func TestGuestReadsBig5Article(t *testing.T) {
 			exchange("\xff\xfd\x00"+mode.input, "請輸入訪客帳號 guest：")
 			output := exchange("guest\r\n", "Q 離站")
 			requireText(output, "站務公告")
+			exchange("s", "欄位：")
+			exchange("2\r", "關鍵字：")
+			query := "第一篇"
+			if mode.big5 {
+				query, err = traditionalchinese.Big5.NewEncoder().String(query)
+				if err != nil {
+					t.Fatal(err)
+				}
+			}
+			requireText(exchange(query+"\r", "搜尋頁 1"), "雅典娜的第一篇公告")
+			requireText(exchange("\r", "Q 離站"), "歡迎來到雅典娜")
+			requireText(exchange("\x1b[D", "搜尋頁 1"), "雅典娜的第一篇公告")
+			exchange("\x1b[D", "C 分類")
+
 			// Normal NAWS size negotiation followed by a navigation key.
 			narrow := "\xff\xfa\x1f\x00\x32\x00\x0e\xff\xf0"
 			requireText(exchange(narrow+"\x1b[B", "Q 離站"), "↑↓ Enter ←")

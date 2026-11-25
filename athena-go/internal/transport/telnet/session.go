@@ -50,7 +50,7 @@ func RunSession(ctx context.Context, conn io.ReadWriter, reader board.Reader, re
 			break
 		}
 	}
-	if err := browse.Run(ctx, reader, s.write, s.readKey, s.big5, "公開看板", "Q 離站", s.size.Get, report); err != nil {
+	if err := browse.Run(ctx, reader, s.write, s.readByte, s.big5, "公開看板", "Q 離站", s.size.Get, report); err != nil {
 		return err
 	}
 	return s.write(clearScreen + "下次見！\n")
