@@ -2,9 +2,11 @@ package app
 
 import (
 	"path/filepath"
+	"slices"
 	"testing"
 
 	"athena-go/internal/article"
+	"athena-go/internal/storage/sqlite"
 )
 
 func TestArticleReactionsPreserveOriginal(t *testing.T) {
@@ -62,4 +64,18 @@ func TestArticleReactionsPreserveOriginal(t *testing.T) {
 			t.Fatalf("推文：%+v", reactions[i])
 		}
 	}
+	snapshot := filepath.Join(t.TempDir(), "snapshot.sqlite")
+	if err := sqlite.BackupDatabase(ctx, path, snapshot); err != nil {
+		t.Fatal(err)
+	}
+	restored, err := openStation(ctx, snapshot, nil, t.Logf)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer restored.Close()
+	saved, err := restored.GuestReader().Reactions(ctx, id)
+	if err != nil || !slices.Equal(saved, reactions) {
+		t.Fatalf("還原推文：%+v %v", saved, err)
+	}
+
 }
