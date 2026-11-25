@@ -32,8 +32,15 @@ func TestLegacyPrivateMail(t *testing.T) {
 	if report, err := c.ImportLegacyPrivate(ctx, "mail", strings.NewReader(data)); err != nil || report.Unchanged != 1 {
 		t.Fatalf("repeat: %+v %v", report, err)
 	}
-	if _, err := c.ImportLegacyPrivate(ctx, "mail", strings.NewReader(data+"2,1,99,subject,body,1700000000\n")); err == nil {
+	if _, err := c.ImportLegacyPrivate(ctx, "mail", strings.NewReader(data+"2,1,2,new subject,new body,1700000000\n3,1,99,subject,body,1700000000\n")); err == nil {
 		t.Fatal("unmapped recipient accepted")
+	}
+	if _, err := c.ImportLegacyPrivate(ctx, "mail", strings.NewReader(strings.Replace(data, "synthetic body", "changed body", 1))); err == nil {
+		t.Fatal("changed source accepted")
+	}
+	var count int
+	if err := c.db.QueryRowContext(ctx, `SELECT (SELECT count(*) FROM private_mail)+(SELECT count(*) FROM legacy_mail)`).Scan(&count); err != nil || count != 2 {
+		t.Fatalf("partial import: %d %v", count, err)
 	}
 	activate := func(name string) identity.Principal {
 		t.Helper()
