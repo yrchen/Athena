@@ -68,7 +68,7 @@ func TestArticleLifecycleKeepsIdentityAndAudit(t *testing.T) {
 		t.Fatalf("復原推文：%+v %v", reactions, err)
 	}
 	audit, err := c.ModerationLog(ctx, op, root)
-	if err != nil || len(audit) != 2 || audit[0].Action != "delete" || audit[1].Action != "undelete" {
+	if err != nil || len(audit) != 2 || audit[0].Action != "delete" || audit[1].Action != "undelete" || audit[0].Hidden || audit[1].Hidden {
 		t.Fatalf("稽核：%+v %v", audit, err)
 	}
 }

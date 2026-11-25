@@ -27,8 +27,8 @@ func (c *Catalog) SetDeletion(ctx context.Context, p identity.Principal, id int6
 		if err := c.checkSession(ctx, tx, p); err != nil {
 			return err
 		}
-		var previous bool
-		err := tx.QueryRowContext(ctx, `SELECT articles.deleted FROM articles JOIN board_moderators ON board_moderators.board_id=articles.board_id WHERE articles.id=? AND board_moderators.account_id=?`, id, p.ID).Scan(&previous)
+		var previous, hidden bool
+		err := tx.QueryRowContext(ctx, `SELECT articles.deleted, articles.hidden FROM articles JOIN board_moderators ON board_moderators.board_id=articles.board_id WHERE articles.id=? AND board_moderators.account_id=?`, id, p.ID).Scan(&previous, &hidden)
 		if errors.Is(err, sql.ErrNoRows) {
 			return identity.ErrDenied
 		}
@@ -42,7 +42,7 @@ func (c *Catalog) SetDeletion(ctx context.Context, p identity.Principal, id int6
 		if deleted {
 			action = "delete"
 		}
-		_, err = tx.ExecContext(ctx, `INSERT INTO moderation_log(article_id,actor_id,hidden,reason,at,action) VALUES(?,?,?,?,?,?)`, id, p.ID, deleted, reason, time.Now().Unix(), action)
+		_, err = tx.ExecContext(ctx, `INSERT INTO moderation_log(article_id,actor_id,hidden,reason,at,action) VALUES(?,?,?,?,?,?)`, id, p.ID, hidden, reason, time.Now().Unix(), action)
 		return err
 	})
 }
