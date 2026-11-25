@@ -4,7 +4,6 @@ import (
 	"context"
 	"io"
 	"io/fs"
-	"time"
 
 	"athena-go/internal/administration"
 	"athena-go/internal/archive"
@@ -66,14 +65,5 @@ func openStation(ctx context.Context, file string, demo fs.FS, report func(strin
 }
 
 func (s *station) OnlineMembers(ctx context.Context, viewer identity.Principal) ([]string, error) {
-	if err := s.CheckSession(ctx, viewer); err != nil {
-		return nil, err
-	}
-	var names []string
-	for _, p := range s.Tracker.Online(time.Now()) {
-		if s.CheckSession(ctx, p) == nil {
-			names = append(names, p.Name)
-		}
-	}
-	return names, nil
+	return s.Tracker.OnlineMembers(ctx, viewer, s.CheckSession)
 }

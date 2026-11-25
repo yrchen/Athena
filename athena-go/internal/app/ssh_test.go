@@ -16,7 +16,7 @@ import (
 	"golang.org/x/crypto/ssh"
 )
 
-func testSSH(t *testing.T, c *station) func(string, ssh.AuthMethod) (*ssh.Client, error) {
+func testSSH(t *testing.T, c *station, completed ...chan<- struct{}) func(string, ssh.AuthMethod) (*ssh.Client, error) {
 	t.Helper()
 	_, secret, err := ed25519.GenerateKey(rand.Reader)
 	if err != nil {
@@ -39,7 +39,12 @@ func testSSH(t *testing.T, c *station) func(string, ssh.AuthMethod) (*ssh.Client
 			if err != nil {
 				return
 			}
-			go sshtransport.Serve(ctx, conn, config, c)
+			go func() {
+				sshtransport.Serve(ctx, conn, config, c)
+				if len(completed) > 0 {
+					completed[0] <- struct{}{}
+				}
+			}()
 		}
 	}()
 	return func(name string, method ssh.AuthMethod) (*ssh.Client, error) {

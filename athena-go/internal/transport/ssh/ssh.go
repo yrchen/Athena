@@ -78,7 +78,8 @@ func Serve(ctx context.Context, conn net.Conn, config *ssh.ServerConfig, c Backe
 		return
 	}
 	defer session.Close()
-	conn.SetDeadline(time.Now().Add(30 * time.Minute))
+	deadline := time.Now().Add(30 * time.Minute)
+	conn.SetDeadline(deadline)
 	go ssh.DiscardRequests(requests)
 	identityValues := session.Permissions.Extensions
 	id, _ := strconv.ParseInt(identityValues["id"], 10, 64)
@@ -89,7 +90,7 @@ func Serve(ctx context.Context, conn net.Conn, config *ssh.ServerConfig, c Backe
 	if c.CheckSession(ctx, p) != nil {
 		return
 	}
-	closePresence := c.Open(p, time.Now().Add(30*time.Minute))
+	closePresence := c.Open(p, deadline)
 	defer closePresence()
 	active := false
 	for channel := range channels {

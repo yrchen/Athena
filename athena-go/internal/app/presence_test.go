@@ -6,6 +6,7 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+	"time"
 
 	"athena-go/internal/transport/web"
 	"golang.org/x/crypto/ssh"
@@ -40,7 +41,16 @@ func TestOnlineAcrossTransports(t *testing.T) {
 		t.Fatalf("login: %d", login.Code)
 	}
 	cookie := login.Result().Cookies()[0]
-	dial := testSSH(t, c)
+	done := make(chan struct{}, 3)
+	dial := testSSH(t, c, done)
+	waitDone := func() {
+		t.Helper()
+		select {
+		case <-done:
+		case <-time.After(5 * time.Second):
+			t.Fatal("SSH server did not close")
+		}
+	}
 	client, err := dial("operator", ssh.Password("synthetic administrator password"))
 	if err != nil {
 		t.Fatal(err)
@@ -62,5 +72,31 @@ func TestOnlineAcrossTransports(t *testing.T) {
 	if got := term.through("> "); !strings.Contains(got, "在線會員：operator") || strings.Contains(got, "reader") {
 		t.Fatalf("after logout: %q", got)
 	}
-	term.send("quit")
+	reader, err := dial("reader", ssh.Password("synthetic member password"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reader.Close()
+	readerTerm := openTestConsole(t, reader)
+	secondLogin := request("POST", "/login", url.Values{"name": {"reader"}, "password": {"synthetic member password"}}, nil)
+	if secondLogin.Code != 303 {
+		t.Fatalf("login: %d", secondLogin.Code)
+	}
+	secondCookie := secondLogin.Result().Cookies()[0]
+	readerTerm.send("quit")
+	waitDone()
+	page = request("GET", "/online", nil, secondCookie)
+	if !strings.Contains(page.Body.String(), "<li>reader</li>") {
+		t.Fatal("remaining Web session lost")
+	}
+	client.Close()
+	waitDone()
+	page = request("GET", "/online", nil, secondCookie)
+	if strings.Contains(page.Body.String(), "<li>operator</li>") {
+		t.Fatal("disconnected SSH member retained")
+	}
+	if page := request("GET", "/online", nil, nil); strings.Contains(page.Body.String(), "<li>reader</li>") {
+		t.Fatal("guest online list")
+	}
+
 }

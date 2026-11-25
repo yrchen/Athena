@@ -1,6 +1,7 @@
 package presence
 
 import (
+	"context"
 	"sort"
 	"sync"
 	"time"
@@ -50,4 +51,18 @@ func (t *Tracker) Online(now time.Time) []identity.Principal {
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
 	return out
+}
+
+// OnlineMembers applies the same session validity rule to viewers and listed members.
+func (t *Tracker) OnlineMembers(ctx context.Context, viewer identity.Principal, check func(context.Context, identity.Principal) error) ([]string, error) {
+	if err := check(ctx, viewer); err != nil {
+		return nil, err
+	}
+	var names []string
+	for _, p := range t.Online(time.Now()) {
+		if check(ctx, p) == nil {
+			names = append(names, p.Name)
+		}
+	}
+	return names, nil
 }
