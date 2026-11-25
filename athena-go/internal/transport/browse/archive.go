@@ -27,6 +27,10 @@ func (s *session) loadArchive(ctx context.Context, folder int64) error {
 		parent = f.ParentID
 	}
 	folders, err := s.reader.ArchiveFolders(ctx, boardID, folder)
+	if folder != 0 && errors.Is(err, board.ErrNotFound) {
+		s.archiveIndex = 0
+		return s.loadArchive(ctx, 0)
+	}
 	if err != nil {
 		return err
 	}
@@ -36,6 +40,10 @@ func (s *session) loadArchive(ctx context.Context, folder int64) error {
 	}
 	if folder != 0 {
 		articles, err := s.reader.ArchiveItems(ctx, boardID, folder)
+		if errors.Is(err, board.ErrNotFound) {
+			s.archiveIndex = 0
+			return s.loadArchive(ctx, 0)
+		}
 		if err != nil {
 			return err
 		}

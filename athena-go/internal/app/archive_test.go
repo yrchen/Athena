@@ -54,6 +54,9 @@ func TestTreeArchiveFollowsSource(t *testing.T) {
 	if err := c.SetArchivedArticle(ctx, member, id, child, post, true); err != nil {
 		t.Fatal(err)
 	}
+	if err := c.SetArchivedArticle(ctx, member, id, child, post, true); err != nil {
+		t.Fatal(err)
+	}
 	if err := c.RenameFolder(ctx, member, id, child, "合成新分類"); err != nil {
 		t.Fatal(err)
 	}
@@ -103,6 +106,9 @@ func TestTreeArchiveFollowsSource(t *testing.T) {
 	}
 	if err := restored.SetArchivedArticle(ctx, member, id, child, post, false); err != nil {
 		t.Fatal(err)
+	}
+	if source, err := restored.GuestReader().Article(ctx, post); err != nil || source.Body != "合成內文" {
+		t.Fatalf("original after detach %+v %v", source, err)
 	}
 	if err := restored.RemoveFolder(ctx, member, id, child); err != nil {
 		t.Fatal(err)
