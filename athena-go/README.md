@@ -159,3 +159,9 @@ python3 tests/docker_smoke.py
 ### 瀏覽器 BBS 終端（R27）
 
 使用 HTTPS 會員站台登入後，選擇頁首「BBS 終端」。點選畫面後可用方向鍵、Enter、PgUp/PgDn、C、A、Q，或使用同頁按鈕；搜尋使用欄位與關鍵字表單。欄數 40–240、列數 10–100，預設 80×24，可透過「調整尺寸」重新排版。畫面採既有 ANSI 色彩呈現與逐次 HTTPS 表單操作，不需額外終端代理或 SSH 連線。離站清除瀏覽狀態，Web 登出清除登入工作階段；普通 HTTP 不提供此功能。終端為會員閱讀介面，寫入仍使用既有 Web/SSH 操作；Telnet 保持訪客唯讀。
+
+### 公開唯讀 API 與 Feed（R28）
+
+公開看板可透過 `GET /api/v1/boards?page=1` 取得清單、`GET /api/v1/boards/{id}/articles?page=1` 取得文章清單、`GET /api/v1/articles/{id}` 取得文章。JSON 清單包含 `entries`、`page`、`has_next`，每頁 20 筆，超出最後一頁回傳 404，項目提供 `id`、`title`、`url`；文章另提供 `board_id`、`author`、`body`、`created_at`（Unix 秒，未知為 null）。連結使用既有永久 ID 與 HTML 路徑。
+
+公開看板提供 `/boards/{id}/atom.xml?page=1` 與 `/boards/{id}/rss.xml?page=1`，使用相同文章排序與分頁，正式站台與 HTTPS 反向代理使用 `-web-public-origin https://bbs.example.org` 指定公開 HTTP(S) origin，未指定時依目前請求的站台主機及協定產生連結；RSS 及 Atom 提供頁面導航。來源沒有日期時，RSS 省略日期、Atom 使用 Unix epoch 表示未知。所有端點固定使用訪客讀取規則，不因登入會員而擴大範圍；不提供內部寫入、私信或管理 API。

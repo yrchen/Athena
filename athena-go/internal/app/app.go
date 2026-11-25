@@ -12,7 +12,9 @@ import (
 	"log"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
+	"strings"
 	"time"
 
 	"athena-go/internal/legacy"
@@ -34,6 +36,7 @@ func Run() error {
 	demo := flag.Bool("demo", false, "以合成資料初始化新資料庫")
 	sshAddr := flag.String("ssh-listen", "", "UTF-8 SSH 監聽位址")
 	webAddr := flag.String("web-listen", "", "Web 監聽位址")
+	webOrigin := flag.String("web-public-origin", "", "公開 Feed 站台網址，例如 https://bbs.example.org")
 	webCert := flag.String("web-tls-cert", "", "Web HTTPS 憑證")
 	webKey := flag.String("web-tls-key", "", "Web HTTPS 私鑰")
 	webLocal := flag.Bool("web-local-http", false, "僅供隔離本機測試的 HTTP 會員登入")
@@ -41,6 +44,13 @@ func Run() error {
 	legacyRoot := flag.String("legacy-root", "", "舊站備份唯讀目錄")
 	legacyFormat := flag.String("legacy-format", "", "舊站備份格式")
 	flag.Parse()
+	if *webOrigin != "" {
+		u, err := url.Parse(*webOrigin)
+		if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Hostname() == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || (u.Path != "" && u.Path != "/") || u.ForceQuery {
+			return errors.New("公開站台網址須為 HTTP(S) origin")
+		}
+		*webOrigin = strings.TrimSuffix(u.String(), "/")
+	}
 	if (*webCert == "") != (*webKey == "") || (*webCert != "" && *webLocal) {
 		return errors.New("Web HTTPS 須同時指定憑證與私鑰，且不能與本機 HTTP 同時啟用")
 	}
@@ -157,7 +167,7 @@ func Run() error {
 			return err
 		}
 		defer listener.Close()
-		handler := web.Handler(c.GuestReader())
+		handler := web.Handler(c.GuestReader(), *webOrigin)
 		var tlsConfig *tls.Config
 		if *webCert != "" {
 			certificate, err := tls.LoadX509KeyPair(*webCert, *webKey)
@@ -165,9 +175,9 @@ func Run() error {
 				return err
 			}
 			tlsConfig = &tls.Config{Certificates: []tls.Certificate{certificate}, MinVersion: tls.VersionTLS12}
-			handler = web.MemberHandler(c, true)
+			handler = web.MemberHandler(c, true, *webOrigin)
 		} else if *webLocal {
-			handler = web.MemberHandler(c, false)
+			handler = web.MemberHandler(c, false, *webOrigin)
 		}
 		web := &http.Server{
 			Handler: handler, TLSConfig: tlsConfig, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second,
