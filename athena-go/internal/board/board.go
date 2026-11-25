@@ -30,6 +30,7 @@ type Metadata struct {
 func DefaultName(id int64) string { return fmt.Sprintf("board-%d", id) }
 
 type Reader interface {
+	Reactions(context.Context, int64) ([]article.Reaction, error)
 	BoardDetails(context.Context, int64) (Metadata, error)
 	BoardsByCategory(context.Context, string) ([]Metadata, error)
 	Boards(context.Context) ([]article.Entry, error)

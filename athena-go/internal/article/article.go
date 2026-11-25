@@ -16,13 +16,31 @@ type Entry struct {
 	Title string
 }
 type Article struct {
+	ID        int64
+	ReplyTo   *int64
 	BoardID   int64
 	Title     string
 	Body      string
 	Author    string
 	CreatedAt *int64
 }
+type Evaluation string
+
+const (
+	Push    Evaluation = "push"
+	Boo     Evaluation = "boo"
+	Comment Evaluation = "comment"
+)
+
+type Reaction struct {
+	ID, ArticleID int64
+	Author        string
+	Kind          Evaluation
+	Body          string
+	CreatedAt     int64
+}
 type Writer interface {
+	React(context.Context, identity.Principal, int64, Evaluation, string) (int64, error)
 	Post(context.Context, identity.Principal, int64, int64, string, string) (int64, error)
 }
 
@@ -66,6 +84,7 @@ func validatePost(replyTo int64, title, body string) error {
 }
 
 type Repository interface {
+	AppendReaction(context.Context, identity.Principal, int64, Evaluation, string) (int64, error)
 	AppendArticle(context.Context, identity.Principal, int64, int64, string, string) (int64, error)
 }
 type Service struct{ store Repository }
@@ -76,6 +95,12 @@ func (s Service) Post(ctx context.Context, p identity.Principal, boardID, replyT
 		return 0, err
 	}
 	return s.store.AppendArticle(ctx, p, boardID, replyTo, title, body)
+}
+func (s Service) React(ctx context.Context, p identity.Principal, id int64, kind Evaluation, body string) (int64, error) {
+	if (kind != Push && kind != Boo && kind != Comment) || !ValidTitle(body) {
+		return 0, ErrInvalidText
+	}
+	return s.store.AppendReaction(ctx, p, id, kind, body)
 }
 func ReplyTitle(title string) string { return "Re: " + title }
 

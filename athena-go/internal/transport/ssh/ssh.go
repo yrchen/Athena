@@ -231,7 +231,7 @@ func consoleCommand(ctx context.Context, c Backend, p identity.Principal, term *
 	reader := c.MemberReader(p)
 	switch {
 	case len(args) == 1 && args[0] == "help":
-		return term.print("boards 看板｜list 看板編號｜read 文章編號｜quit 離站\ninvite 邀請｜reset-code 帳號\npost 看板編號｜reply 文章編號｜hide／restore／audit 文章編號\nmkboard public／members｜moderator／unmoderator 看板編號 帳號\nstaff 帳號 on／off\ninbox 收件匣｜mail 信件編號｜send 帳號\n")
+		return term.print("boards 看板｜list 看板編號｜read 文章編號｜quit 離站\ninvite 邀請｜reset-code 帳號\npost 看板編號｜reply 文章編號｜push／boo／comment 文章編號｜reactions 文章編號｜hide／restore／audit 文章編號\nmkboard public／members｜moderator／unmoderator 看板編號 帳號\nstaff 帳號 on／off\ninbox 收件匣｜mail 信件編號｜send 帳號\n")
 	case len(args) == 1 && args[0] == "boards":
 		items, err := reader.Boards(ctx)
 		return printEntries(term, items, err)
@@ -256,6 +256,35 @@ func consoleCommand(ctx context.Context, c Backend, p identity.Principal, term *
 			title += "\n" + byline
 		}
 		return term.print(title + "\n" + contentpkg.PlainText(article.Body) + "\n")
+	case len(args) == 2 && (args[0] == "push" || args[0] == "boo" || args[0] == "comment"):
+		id, err := transport.PositiveID(args[1])
+		if err != nil {
+			return err
+		}
+		body, err := term.ask("推文: ")
+		if err != nil {
+			return err
+		}
+		if _, err := c.React(ctx, p, id, contentpkg.Evaluation(args[0]), body); err != nil {
+			return err
+		}
+		return term.print("已新增推文。\n")
+	case len(args) == 2 && args[0] == "reactions":
+		id, err := transport.PositiveID(args[1])
+		if err != nil {
+			return err
+		}
+		items, err := reader.Reactions(ctx, id)
+		if err != nil {
+			return identity.ErrUnavailable
+		}
+		for _, item := range items {
+			label := map[contentpkg.Evaluation]string{contentpkg.Push: "推", contentpkg.Boo: "噓", contentpkg.Comment: "→"}[item.Kind]
+			if err := term.print(fmt.Sprintf("%s %s: %s\n", label, contentpkg.PlainText(item.Author), contentpkg.PlainText(item.Body))); err != nil {
+				return err
+			}
+		}
+		return nil
 	case len(args) == 1 && args[0] == "invite":
 		code, err := c.IssueCode(ctx, p, "", time.Now())
 		if err != nil {
