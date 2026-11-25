@@ -1,4 +1,4 @@
-package telnet
+package browse
 
 import (
 	"context"

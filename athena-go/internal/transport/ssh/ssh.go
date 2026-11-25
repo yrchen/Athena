@@ -19,6 +19,7 @@ import (
 	"athena-go/internal/mail"
 	termutil "athena-go/internal/terminal"
 	"athena-go/internal/transport"
+	"athena-go/internal/transport/browse"
 
 	"golang.org/x/crypto/ssh"
 )
@@ -231,7 +232,28 @@ func consoleCommand(ctx context.Context, c Backend, p identity.Principal, term *
 	reader := c.MemberReader(p)
 	switch {
 	case len(args) == 1 && args[0] == "help":
-		return term.print("boards 看板｜list 看板編號｜read 文章編號｜quit 離站\ninvite 邀請｜reset-code 帳號\npost 看板編號｜reply 文章編號｜push／boo／comment 文章編號｜reactions 文章編號｜hide／restore／delete／undelete／audit 文章編號\nmkboard public／members｜moderator／unmoderator 看板編號 帳號\nstaff 帳號 on／off\ninbox 收件匣｜mail 信件編號｜send 帳號\n")
+		return term.print("browse 選單｜boards 看板｜list 看板編號｜read 文章編號｜quit 離站\ninvite 邀請｜reset-code 帳號\npost 看板編號｜reply 文章編號｜push／boo／comment 文章編號｜reactions 文章編號｜hide／restore／delete／undelete／audit 文章編號\nmkboard public／members｜moderator／unmoderator 看板編號 帳號\nstaff 帳號 on／off\ninbox 收件匣｜mail 信件編號｜send 帳號\n")
+	case len(args) == 1 && args[0] == "browse":
+		readByte := func() (byte, error) {
+			for {
+				b, err := term.input.ReadByte()
+				if err != nil {
+					return 0, err
+				}
+				if term.afterCR {
+					term.afterCR = false
+					if b == '\n' || b == 0 {
+						continue
+					}
+				}
+				if b == '\r' {
+					term.afterCR = true
+					return '\n', nil
+				}
+				return b, nil
+			}
+		}
+		return browse.Run(ctx, reader, term.print, func() (termutil.Key, error) { return termutil.ReadKey(readByte) }, false, "會員看板", func(string, ...any) {})
 	case len(args) == 1 && args[0] == "boards":
 		items, err := reader.Boards(ctx)
 		return printEntries(term, items, err)

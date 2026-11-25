@@ -65,6 +65,8 @@ go run ./cmd/athena -db ./athena.sqlite
 
 ## SSH 會員與站務
 
+SSH 指令模式輸入 browse，可使用與 Telnet 共用的閱讀選單；上下鍵、Enter、左鍵、PgUp/PgDn 及 Q，C 開啟分類。Q 返回 SSH 指令模式，既有會員寫入指令保留。
+
 先以主機管理員建立首位站務兼系統管理員。密碼由終端隱藏輸入。SSH 使用 UTF-8 與你提供的主機金鑰。
 
 ```sh
