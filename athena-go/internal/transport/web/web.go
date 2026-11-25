@@ -6,6 +6,7 @@ import (
 	"errors"
 	"html/template"
 	"net/http"
+	"net/url"
 	"strconv"
 
 	contentpkg "athena-go/internal/article"
@@ -24,21 +25,27 @@ type webLink struct {
 }
 
 type webPage struct {
-	Title      string
-	Board      int64
-	BoardTitle string
-	Article    bool
-	Byline     string
-	Body       []articleRun
-	Reactions  []webReaction
-	Links      []webLink
+	Title          string
+	Board          int64
+	BoardTitle     string
+	Article        bool
+	Byline         string
+	Body           []articleRun
+	Reactions      []webReaction
+	Links          []webLink
+	Number         int64
+	Previous, Next string
 }
 
 func Handler(reader board.Reader) http.Handler {
 	routes := http.NewServeMux()
 	routes.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
-		items, err := reader.Boards(r.Context())
-		showList(w, webPage{Title: "公開看板"}, "/boards/", items, err)
+		number, ok := pageNumber(w, r)
+		if !ok {
+			return
+		}
+		items, err := reader.BoardsPage(r.Context(), number)
+		showList(w, r, webPage{Title: "公開看板", Number: number}, "/boards/", items, err)
 	})
 	routes.HandleFunc("GET /boards/{id}", func(w http.ResponseWriter, r *http.Request) {
 		id, err := transport.PositiveID(r.PathValue("id"))
@@ -55,8 +62,12 @@ func Handler(reader board.Reader) http.Handler {
 			http.Error(w, "暫時無法取得看板", http.StatusInternalServerError)
 			return
 		}
-		items, err := reader.Articles(r.Context(), entry.ID)
-		showList(w, webPage{Title: contentpkg.PlainText(entry.Title), Board: entry.ID}, "/articles/", items, err)
+		number, ok := pageNumber(w, r)
+		if !ok {
+			return
+		}
+		items, err := reader.ArticlesPage(r.Context(), entry.ID, number)
+		showList(w, r, webPage{Title: contentpkg.PlainText(entry.Title), Board: entry.ID, Number: number}, "/articles/", items, err)
 	})
 	routes.HandleFunc("GET /articles/{id}", func(w http.ResponseWriter, r *http.Request) {
 		id, err := transport.PositiveID(r.PathValue("id"))
@@ -106,12 +117,44 @@ func Handler(reader board.Reader) http.Handler {
 	})
 }
 
-func showList(w http.ResponseWriter, page webPage, prefix string, entries []contentpkg.Entry, err error) {
+func pageNumber(w http.ResponseWriter, r *http.Request) (int64, bool) {
+	query, err := url.ParseQuery(r.URL.RawQuery)
+	if err != nil {
+		http.Error(w, "頁碼不合法", http.StatusBadRequest)
+		return 0, false
+	}
+	values, exists := query["page"]
+	if !exists {
+		return 1, true
+	}
+	if len(values) == 1 {
+		number, err := strconv.ParseInt(values[0], 10, 64)
+		if err == nil {
+			if _, err := board.PageOffset(number); err == nil {
+				return number, true
+			}
+		}
+	}
+	http.Error(w, "頁碼不合法", http.StatusBadRequest)
+	return 0, false
+}
+
+func showList(w http.ResponseWriter, r *http.Request, page webPage, prefix string, items board.Page, err error) {
 	if err != nil {
 		http.Error(w, "暫時無法取得清單", http.StatusInternalServerError)
 		return
 	}
-	for _, entry := range entries {
+	if page.Number > 1 && len(items.Entries) == 0 {
+		http.NotFound(w, r)
+		return
+	}
+	if page.Number > 1 {
+		page.Previous = r.URL.Path + "?page=" + strconv.FormatInt(page.Number-1, 10)
+	}
+	if items.HasNext {
+		page.Next = r.URL.Path + "?page=" + strconv.FormatInt(page.Number+1, 10)
+	}
+	for _, entry := range items.Entries {
 		page.Links = append(page.Links, webLink{URL: prefix + strconv.FormatInt(entry.ID, 10), Title: contentpkg.PlainText(entry.Title)})
 	}
 	showPage(w, page)

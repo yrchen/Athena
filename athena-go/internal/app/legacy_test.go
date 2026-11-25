@@ -4,6 +4,7 @@ import (
 	"encoding/binary"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 
 	"athena-go/internal/legacy"
@@ -81,6 +82,10 @@ func TestLegacyPreflightAndIdempotentImport(t *testing.T) {
 	articles, err := reader.Articles(t.Context(), got[0].ID)
 	if err != nil || len(articles) != 3 || articles[0].Title != "測試第一篇" || articles[1].Title != "缺檔" || articles[2].Title != "測試第三篇" {
 		t.Fatalf("recovered order %+v %v", articles, err)
+	}
+	page, err := reader.ArticlesPage(t.Context(), got[0].ID, 1)
+	if err != nil || page.HasNext || !slices.Equal(page.Entries, articles) {
+		t.Fatalf("legacy page order %+v %v", page, err)
 	}
 	first, err := reader.Article(t.Context(), articles[0].ID)
 	if err != nil || first.Author != "reader" || first.Body != "早期文章" || first.CreatedAt == nil || *first.CreatedAt != 946684800 {

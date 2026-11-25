@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"strings"
 	"unicode/utf8"
 
@@ -29,7 +30,26 @@ type Metadata struct {
 
 func DefaultName(id int64) string { return fmt.Sprintf("board-%d", id) }
 
+const PageSize = 20
+const MaxPage = math.MaxInt64 / PageSize
+
+var ErrInvalidPage = errors.New("頁碼不合法")
+
+type Page struct {
+	Entries []article.Entry
+	HasNext bool
+}
+
+func PageOffset(number int64) (int64, error) {
+	if number < 1 || number > MaxPage {
+		return 0, ErrInvalidPage
+	}
+	return (number - 1) * PageSize, nil
+}
+
 type Reader interface {
+	BoardsPage(context.Context, int64) (Page, error)
+	ArticlesPage(context.Context, int64, int64) (Page, error)
 	Reactions(context.Context, int64) ([]article.Reaction, error)
 	BoardDetails(context.Context, int64) (Metadata, error)
 	BoardsByCategory(context.Context, string) ([]Metadata, error)
