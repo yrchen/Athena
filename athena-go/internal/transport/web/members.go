@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"athena-go/internal/administration"
+	"athena-go/internal/archive"
 	"athena-go/internal/article"
 	"athena-go/internal/board"
 	"athena-go/internal/identity"
@@ -17,6 +18,7 @@ import (
 )
 
 type MemberBackend interface {
+	archive.Manager
 	administration.Moderation
 	board.Manager
 	SetStaff(context.Context, identity.Principal, string, bool) error
@@ -126,6 +128,7 @@ func MemberHandler(backend MemberBackend, secure bool) http.Handler {
 	registerWriting(routes, backend)
 	registerReading(routes, backend)
 	registerManagement(routes, backend)
+	registerArchiveWrites(routes, backend)
 	protected := http.NewCrossOriginProtection().Handler(routes)
 	return withHeaders(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		state := memberContext{}

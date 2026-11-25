@@ -18,37 +18,42 @@ const (
 )
 
 type session struct {
-	write            func(string) error
-	dimensions       func() termutil.Size
-	size             termutil.Size
-	readByte         func() (byte, error)
-	search           board.Search
-	searchResults    []contentpkg.Entry
-	searchIndex      int
-	searchNumber     int64
-	searchMessage    string
-	searchNext       bool
-	searchBoard      *contentpkg.Entry
-	searchArticle    bool
-	heading          string
-	quitLabel        string
-	reader           board.Reader
-	report           func(string, ...any)
-	boards           []contentpkg.Entry
-	categories       []string
-	categoryIndex    int
-	categoryFiltered bool
-	articles         []contentpkg.Entry
-	articleID        int64
-	articleTitle     string
-	big5             bool
-	level            int
-	boardIndex       int
-	articleIndex     int
-	page             int
-	lines            []string
-	offsets          []int
-	resizeAnchor     *int
+	write                        func(string) error
+	dimensions                   func() termutil.Size
+	size                         termutil.Size
+	readByte                     func() (byte, error)
+	search                       board.Search
+	searchResults                []contentpkg.Entry
+	searchIndex                  int
+	searchNumber                 int64
+	searchMessage                string
+	searchNext                   bool
+	searchBoard                  *contentpkg.Entry
+	searchArticle                bool
+	archiveArticle               bool
+	archiveFolder, archiveParent int64
+	archiveTitle                 string
+	archiveEntries               []contentpkg.Entry
+	archiveFolders, archiveIndex int
+	heading                      string
+	quitLabel                    string
+	reader                       board.Reader
+	report                       func(string, ...any)
+	boards                       []contentpkg.Entry
+	categories                   []string
+	categoryIndex                int
+	categoryFiltered             bool
+	articles                     []contentpkg.Entry
+	articleID                    int64
+	articleTitle                 string
+	big5                         bool
+	level                        int
+	boardIndex                   int
+	articleIndex                 int
+	page                         int
+	lines                        []string
+	offsets                      []int
+	resizeAnchor                 *int
 }
 
 func Run(ctx context.Context, reader board.Reader, write func(string) error, readByte func() (byte, error), big5 bool, heading, quitLabel string, dimensions func() termutil.Size, report func(string, ...any)) error {
@@ -128,10 +133,14 @@ func (s *session) screen() string {
 			screen.WriteString(" N 下頁")
 		}
 		fmt.Fprintf(&screen, " 搜尋頁 %d", s.searchNumber)
+	case 5:
+		screen.WriteString("雅典娜 BBS／精華區\n" + termutil.ClipTitle(s.archiveTitle, s.columns()) + "\n")
+		s.writeList(&screen, s.archiveIndex, s.archiveEntries)
 	case 1:
 		current := s.currentBoard()
 		screen.WriteString("\x1b[1;36m看板：" + termutil.ClipTitle(current.Title, s.columns()-6) + termutil.ResetStyle + "\n\n")
 		s.writeList(&screen, s.articleIndex, s.articles)
+		screen.WriteString(" A 精華區")
 	case 2:
 		screen.WriteString("\x1b[1;36m" + termutil.ClipTitle(s.articleTitle, s.columns()) + termutil.ResetStyle + "\n\n")
 		start := s.page * s.rows()
@@ -276,8 +285,13 @@ func (s *session) navigate(ctx context.Context, pressed termutil.Key) error {
 		}
 	case 4:
 		return s.navigateSearch(ctx, pressed)
+	case 5:
+		return s.navigateArchive(ctx, pressed)
 	case 1:
 		switch {
+		case pressed == termutil.KeyArchive:
+			s.archiveIndex = 0
+			return s.loadArchive(ctx, 0)
 		case pressed == termutil.KeyBack:
 			if s.searchBoard != nil {
 				s.searchBoard = nil
@@ -296,6 +310,9 @@ func (s *session) navigate(ctx context.Context, pressed termutil.Key) error {
 		switch pressed {
 		case termutil.KeyBack:
 			s.clearArticle()
+			if s.level == 5 {
+				return s.loadArchive(ctx, s.archiveFolder)
+			}
 			if s.level == 4 {
 				return s.loadSearch(ctx, s.searchNumber)
 			}
@@ -316,6 +333,9 @@ func (s *session) refreshArticle(ctx context.Context) error {
 	article, err := s.reader.Article(ctx, s.articleID)
 	if errors.Is(err, board.ErrNotFound) {
 		s.clearArticle()
+		if s.level == 5 {
+			return s.loadArchive(ctx, s.archiveFolder)
+		}
 		if s.level == 4 {
 			return s.loadSearch(ctx, s.searchNumber)
 		}
@@ -349,7 +369,10 @@ func (s *session) clearArticle() {
 	s.offsets = nil
 	s.resizeAnchor = nil
 	s.page = 0
-	if s.searchArticle {
+	if s.archiveArticle {
+		s.archiveArticle = false
+		s.level = 5
+	} else if s.searchArticle {
 		s.searchArticle = false
 		s.level = 4
 	} else {

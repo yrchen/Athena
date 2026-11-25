@@ -8,6 +8,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"athena-go/internal/archive"
 	"athena-go/internal/article"
 	"athena-go/internal/identity"
 )
@@ -48,6 +49,7 @@ func PageOffset(number int64) (int64, error) {
 }
 
 type Reader interface {
+	archive.Reader
 	SearchPage(context.Context, Search, int64) (Page, error)
 	BoardsPage(context.Context, int64) (Page, error)
 	ArticlesPage(context.Context, int64, int64) (Page, error)

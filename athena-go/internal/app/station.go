@@ -6,6 +6,7 @@ import (
 	"io/fs"
 
 	"athena-go/internal/administration"
+	"athena-go/internal/archive"
 	"athena-go/internal/article"
 	"athena-go/internal/board"
 	"athena-go/internal/identity"
@@ -14,6 +15,8 @@ import (
 	"athena-go/internal/reading"
 	"athena-go/internal/storage/sqlite"
 )
+
+type archiveManager interface{ archive.Manager }
 
 type accountOperations interface {
 	identity.Accounts
@@ -30,6 +33,7 @@ type station struct {
 	administration.Moderation
 	mail.Mailbox
 	reading.Library
+	archiveManager
 	legacy.Importer
 	io.Closer
 }
@@ -47,6 +51,7 @@ func openStation(ctx context.Context, file string, demo fs.FS, report func(strin
 		Moderation:        administration.New(store),
 		Mailbox:           mail.New(store),
 		Library:           store,
+		archiveManager:    store,
 		Importer:          store,
 		Closer:            store,
 	}, nil

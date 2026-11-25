@@ -13,6 +13,7 @@ import (
 	"unicode"
 
 	"athena-go/internal/administration"
+	"athena-go/internal/archive"
 	contentpkg "athena-go/internal/article"
 	"athena-go/internal/board"
 	"athena-go/internal/identity"
@@ -27,6 +28,7 @@ import (
 
 // Backend is the domain surface needed by SSH; no SQL or storage handle is exposed.
 type Backend interface {
+	archive.Manager
 	identity.Accounts
 	MemberReader(identity.Principal) board.Reader
 	board.Manager
@@ -253,7 +255,7 @@ func runConsole(ctx context.Context, conn io.ReadWriter, c Backend, p identity.P
 
 func commandError(err error) string {
 	switch {
-	case errors.Is(err, identity.ErrDenied), errors.Is(err, identity.ErrUnavailable), errors.Is(err, errInputLarge), errors.Is(err, contentpkg.ErrInvalidText), errors.Is(err, reading.ErrInvalidProgress):
+	case errors.Is(err, identity.ErrDenied), errors.Is(err, identity.ErrUnavailable), errors.Is(err, errInputLarge), errors.Is(err, contentpkg.ErrInvalidText), errors.Is(err, reading.ErrInvalidProgress), errors.Is(err, archive.ErrNotEmpty):
 		return err.Error()
 	default:
 		return "操作失敗"
@@ -264,7 +266,7 @@ func consoleCommand(ctx context.Context, c Backend, p identity.Principal, term *
 	reader := c.MemberReader(p)
 	switch {
 	case len(args) == 1 && args[0] == "help":
-		return term.print("browse 選單｜boards 看板｜list 看板編號｜read 文章編號｜quit 離站\ninvite 邀請｜reset-code 帳號\npost 看板編號｜reply 文章編號｜push／boo／comment 文章編號｜reactions 文章編號｜hide／restore／delete／undelete／audit 文章編號\nmkboard public／members｜moderator／unmoderator 看板編號 帳號\nstaff 帳號 on／off\ninbox 收件匣｜mail 信件編號｜send 帳號\nfavorites｜favorite 看板編號 on/off｜collections｜collect 文章編號 on/off\nreading 文章編號｜markread 文章編號 on/off｜progress 文章編號 0-100\n")
+		return term.print("browse 選單｜boards 看板｜list 看板編號｜read 文章編號｜quit 離站\ninvite 邀請｜reset-code 帳號\npost 看板編號｜reply 文章編號｜push／boo／comment 文章編號｜reactions 文章編號｜hide／restore／delete／undelete／audit 文章編號\nmkboard public／members｜moderator／unmoderator 看板編號 帳號\nstaff 帳號 on／off\ninbox 收件匣｜mail 信件編號｜send 帳號\nfavorites｜favorite 看板編號 on/off｜collections｜collect 文章編號 on/off\nreading 文章編號｜markread 文章編號 on/off｜progress 文章編號 0-100\narchive 看板編號 分類編號(0根目錄)｜archive-mkdir 看板編號 上層編號｜archive-rename 看板編號 分類編號｜archive-rmdir 看板編號 分類編號｜archive-add/archive-detach 看板編號 分類編號 文章編號\n")
 	case len(args) == 1 && args[0] == "browse":
 		readByte := func() (byte, error) {
 			for {
@@ -354,6 +356,8 @@ func consoleCommand(ctx context.Context, c Backend, p identity.Principal, term *
 			return err
 		}
 		return term.print("重設碼 " + code + "\n")
+	case args[0] == "archive" || strings.HasPrefix(args[0], "archive-"):
+		return consoleArchive(ctx, c, p, term, args)
 	case args[0] == "favorites" || args[0] == "favorite" || args[0] == "collections" || args[0] == "collect" || args[0] == "reading" || args[0] == "markread" || args[0] == "progress":
 		return consoleReading(ctx, c, p, term, args)
 	case args[0] == "inbox" || args[0] == "mail" || args[0] == "send":

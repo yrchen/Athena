@@ -84,7 +84,7 @@ func migrateCatalog(ctx context.Context, db *sql.DB, demo fs.FS, report func(str
 	if err := tx.QueryRowContext(ctx, "PRAGMA user_version").Scan(&version); err != nil {
 		return err
 	}
-	migrations := []string{createCatalogSchema, accountSchema, boardSchema, legacySchema, mailSchema, boardMetadataSchema, roleSchema, reactionSchema, lifecycleSchema, readingSchema}
+	migrations := []string{createCatalogSchema, accountSchema, boardSchema, legacySchema, mailSchema, boardMetadataSchema, roleSchema, reactionSchema, lifecycleSchema, readingSchema, archiveSchema}
 	if version < 0 || version > len(migrations) {
 		return fmt.Errorf("此程式不支援資料庫版本 %d", version)
 	}
