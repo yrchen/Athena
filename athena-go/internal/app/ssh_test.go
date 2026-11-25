@@ -59,9 +59,10 @@ func testSSH(t *testing.T, c *station) func(string, ssh.AuthMethod) (*ssh.Client
 }
 
 type testConsole struct {
-	t      *testing.T
-	input  io.WriteCloser
-	output *bufio.Reader
+	session *ssh.Session
+	t       *testing.T
+	input   io.WriteCloser
+	output  *bufio.Reader
 }
 
 func openTestConsole(t *testing.T, client *ssh.Client) *testConsole {
@@ -85,7 +86,7 @@ func openTestConsole(t *testing.T, client *ssh.Client) *testConsole {
 	if err := session.Shell(); err != nil {
 		t.Fatal(err)
 	}
-	term := &testConsole{t: t, input: in, output: bufio.NewReader(out)}
+	term := &testConsole{t: t, input: in, output: bufio.NewReader(out), session: session}
 	term.through("> ")
 	return term
 }
@@ -347,11 +348,20 @@ func TestSSHSharedBrowseCategory(t *testing.T) {
 	term := openTestConsole(t, client)
 	term.send("browse")
 	term.through("C 分類")
+	change := struct{ Columns, Rows, Width, Height uint32 }{50, 14, 0, 0}
+	ok, err := term.session.SendRequest("window-change", true, ssh.Marshal(change))
+	if err != nil || !ok {
+		t.Fatalf("調整尺寸：%v", err)
+	}
 	key := func(k string) {
 		t.Helper()
 		if _, err := io.WriteString(term.input, k); err != nil {
 			t.Fatal(err)
 		}
+	}
+	key("\x1b[A")
+	if got := term.through("C 分類"); !strings.Contains(got, "↑↓ Enter ←") {
+		t.Fatalf("窄版選單：%q", got)
 	}
 	key("c")
 	term.through("合成分類")

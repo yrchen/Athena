@@ -22,7 +22,7 @@ func RunSession(ctx context.Context, conn io.ReadWriter, reader board.Reader, re
 	s := session{
 		terminal: terminal{input: bufio.NewReader(conn), output: conn},
 	}
-	if err := s.send(iac, will, binaryTransmission, iac, will, echo, iac, will, suppressGoAhead, iac, do, suppressGoAhead); err != nil {
+	if err := s.send(iac, will, binaryTransmission, iac, will, echo, iac, will, suppressGoAhead, iac, do, suppressGoAhead, iac, do, naws); err != nil {
 		return err
 	}
 	for {
@@ -50,7 +50,7 @@ func RunSession(ctx context.Context, conn io.ReadWriter, reader board.Reader, re
 			break
 		}
 	}
-	if err := browse.Run(ctx, reader, s.write, s.readKey, s.big5, "公開看板", "Q 離站", report); err != nil {
+	if err := browse.Run(ctx, reader, s.write, s.readKey, s.big5, "公開看板", "Q 離站", s.size.Get, report); err != nil {
 		return err
 	}
 	return s.write(clearScreen + "下次見！\n")

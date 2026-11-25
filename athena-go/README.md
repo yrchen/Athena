@@ -12,7 +12,7 @@ Athena BBS 的 Go 版提供唯讀 Telnet、UTF-8 SSH 會員操作和公開 Web �
 go run ./cmd/athena
 ```
 
-用支援 ANSI 的 Telnet 用戶端連到 `127.0.0.1:2323`，終端尺寸設為 80×24。先選 Big5 或 UTF-8，並將終端設為相同編碼。預設為 Big5。輸入 `guest` 進入公開看板。
+用支援 ANSI 的 Telnet 用戶端連到 `127.0.0.1:2323`，終端預設 80×24，支援 Telnet NAWS 與 SSH PTY 尺寸協商（40–240 欄、10–100 列），尺寸變更於下一次鍵盤操作重繪時套用。先選 Big5 或 UTF-8，並將終端設為相同編碼。預設為 Big5。輸入 `guest` 進入公開看板。
 
 | 按鍵 | 操作 |
 | --- | --- |

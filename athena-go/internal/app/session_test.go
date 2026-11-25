@@ -92,17 +92,22 @@ func TestGuestReadsBig5Article(t *testing.T) {
 					t.Errorf("缺少 %q，收到 %q", content, output)
 				}
 			}
-			negotiation := make([]byte, 12)
+			negotiation := make([]byte, 15)
 			if _, err := io.ReadFull(in, negotiation); err != nil {
 				t.Fatal(err)
 			}
-			if !bytes.Equal(negotiation, []byte{255, 251, 0, 255, 251, 1, 255, 251, 3, 255, 253, 3}) {
+			if !bytes.Equal(negotiation, []byte{255, 251, 0, 255, 251, 1, 255, 251, 3, 255, 253, 3, 255, 253, 31}) {
 				t.Fatalf("Telnet 協商 %v", negotiation)
 			}
 			readThrough("1) Big5  2) UTF-8 [1] ")
 			exchange("\xff\xfd\x00"+mode.input, "請輸入訪客帳號 guest：")
 			output := exchange("guest\r\n", "Q 離站")
 			requireText(output, "站務公告")
+			// Normal NAWS size negotiation followed by a navigation key.
+			narrow := "\xff\xfa\x1f\x00\x32\x00\x0e\xff\xf0"
+			requireText(exchange(narrow+"\x1b[B", "Q 離站"), "↑↓ Enter ←")
+			wide := "\xff\xfa\x1f\x00\x50\x00\x18\xff\xf0"
+			requireText(exchange(wide+"\x1b[A", "Q 離站"), "上下鍵選擇")
 			requireText(exchange("c", "Q 離站"), "未分類")
 			requireText(exchange("\x1b[B", "Q 離站"), "> 未分類")
 			requireText(exchange("\r\n", "C 分類"), "站務公告")

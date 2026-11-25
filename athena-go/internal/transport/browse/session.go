@@ -14,12 +14,13 @@ import (
 )
 
 const (
-	contentRows = 20
 	clearScreen = "\x1b[0m\x1b[2J\x1b[H"
 )
 
 type session struct {
 	write            func(string) error
+	dimensions       func() termutil.Size
+	size             termutil.Size
 	readKey          func() (termutil.Key, error)
 	heading          string
 	quitLabel        string
@@ -38,16 +39,19 @@ type session struct {
 	articleIndex     int
 	page             int
 	lines            []string
+	offsets          []int
+	resizeAnchor     *int
 }
 
-func Run(ctx context.Context, reader board.Reader, write func(string) error, readKey func() (termutil.Key, error), big5 bool, heading, quitLabel string, report func(string, ...any)) error {
-	s := session{reader: reader, write: write, readKey: readKey, big5: big5, heading: heading, quitLabel: quitLabel, report: report}
+func Run(ctx context.Context, reader board.Reader, write func(string) error, readKey func() (termutil.Key, error), big5 bool, heading, quitLabel string, dimensions func() termutil.Size, report func(string, ...any)) error {
+	s := session{reader: reader, write: write, readKey: readKey, big5: big5, heading: heading, quitLabel: quitLabel, dimensions: dimensions, size: termutil.Size{}.Normalized(), report: report}
 	boards, err := s.reader.Boards(ctx)
 	if err != nil {
 		return err
 	}
 	s.boards = s.listTitles(boards, "看板")
 	for {
+		s.updateSize()
 		if s.level == 2 {
 			if err := s.refreshArticle(ctx); err != nil {
 				return err
@@ -69,13 +73,29 @@ func Run(ctx context.Context, reader board.Reader, write func(string) error, rea
 	}
 }
 
+func (s *session) columns() int { return s.size.Normalized().Columns }
+func (s *session) rows() int    { return s.size.Normalized().Rows - 4 }
+func (s *session) updateSize() {
+	if s.dimensions == nil {
+		return
+	}
+	next := s.dimensions().Normalized()
+	if next == s.size {
+		return
+	}
+	if s.level == 2 && len(s.offsets) > 0 && s.resizeAnchor == nil {
+		anchor := s.offsets[min(s.page*s.rows(), len(s.offsets)-1)]
+		s.resizeAnchor = &anchor
+	}
+	s.size = next
+}
 func (s *session) screen() string {
 	var screen strings.Builder
 	screen.WriteString(clearScreen)
 	switch s.level {
 	case 0:
 		screen.WriteString("\x1b[1;36m雅典娜 BBS／" + s.heading + termutil.ResetStyle + "\n\n")
-		writeList(&screen, s.boardIndex, s.boards, s.quitLabel)
+		s.writeList(&screen, s.boardIndex, s.boards)
 		screen.WriteString("　C 分類")
 	case 3:
 		screen.WriteString("雅典娜 BBS／看板分類" + termutil.ResetStyle + "\n\n")
@@ -87,40 +107,48 @@ func (s *session) screen() string {
 			}
 			entries = append(entries, contentpkg.Entry{Title: title})
 		}
-		writeList(&screen, s.categoryIndex, s.listTitles(entries, "分類"), s.quitLabel)
+		s.writeList(&screen, s.categoryIndex, s.listTitles(entries, "分類"))
 	case 1:
 		current := s.boards[s.boardIndex]
-		screen.WriteString("\x1b[1;36m看板：" + termutil.ClipTitle(current.Title, termutil.Columns-6) + termutil.ResetStyle + "\n\n")
-		writeList(&screen, s.articleIndex, s.articles, s.quitLabel)
+		screen.WriteString("\x1b[1;36m看板：" + termutil.ClipTitle(current.Title, s.columns()-6) + termutil.ResetStyle + "\n\n")
+		s.writeList(&screen, s.articleIndex, s.articles)
 	case 2:
-		screen.WriteString("\x1b[1;36m" + termutil.ClipTitle(s.articleTitle, termutil.Columns) + termutil.ResetStyle + "\n\n")
-		start := s.page * contentRows
-		for _, line := range s.lines[start:min(len(s.lines), start+contentRows)] {
+		screen.WriteString("\x1b[1;36m" + termutil.ClipTitle(s.articleTitle, s.columns()) + termutil.ResetStyle + "\n\n")
+		start := s.page * s.rows()
+		for _, line := range s.lines[start:min(len(s.lines), start+s.rows())] {
 			screen.WriteString(line + termutil.ResetStyle + "\n")
 		}
-		fmt.Fprintf(&screen, "\n第 %d/%d 頁　PgUp/PgDn 翻頁　左鍵返回　%s", s.page+1, s.lastPage()+1, s.quitLabel)
+		if s.columns() < 60 {
+			fmt.Fprintf(&screen, "\n第 %d/%d 頁 PgUp/PgDn ← %s", s.page+1, s.lastPage()+1, s.quitLabel)
+		} else {
+			fmt.Fprintf(&screen, "\n第 %d/%d 頁　PgUp/PgDn 翻頁　左鍵返回　%s", s.page+1, s.lastPage()+1, s.quitLabel)
+		}
 	}
 	return screen.String()
 }
 
-func writeList(screen *strings.Builder, selected int, entries []contentpkg.Entry, quitLabel string) {
+func (s *session) writeList(screen *strings.Builder, selected int, entries []contentpkg.Entry) {
 	total := len(entries)
-	start := selected / contentRows * contentRows
+	start := selected / s.rows() * s.rows()
 	if total == 0 {
 		screen.WriteString("目前沒有項目。\n")
 	}
-	for i := start; i < min(total, start+contentRows); i++ {
+	for i := start; i < min(total, start+s.rows()); i++ {
 		prefix := "  "
 		if i == selected {
 			prefix = "\x1b[1;33m> "
 		}
-		screen.WriteString(prefix + termutil.ClipTitle(entries[i].Title, termutil.Columns-2) + termutil.ResetStyle + "\n")
+		screen.WriteString(prefix + termutil.ClipTitle(entries[i].Title, s.columns()-2) + termutil.ResetStyle + "\n")
 	}
-	screen.WriteString("\n上下鍵選擇　Enter 開啟　左鍵返回　" + quitLabel)
+	if s.columns() < 60 {
+		screen.WriteString("\n↑↓ Enter ← " + s.quitLabel)
+	} else {
+		screen.WriteString("\n上下鍵選擇　Enter 開啟　左鍵返回　" + s.quitLabel)
+	}
 }
 
 func (s *session) lastPage() int {
-	return (max(1, len(s.lines)) - 1) / contentRows
+	return (max(1, len(s.lines)) - 1) / s.rows()
 }
 
 func (s *session) listTitles(entries []contentpkg.Entry, kind string) []contentpkg.Entry {
@@ -210,7 +238,7 @@ func (s *session) navigate(ctx context.Context, pressed termutil.Key) error {
 			}
 			s.level = 1
 		} else {
-			s.boardIndex = move(s.boardIndex, len(s.boards), pressed)
+			s.boardIndex = move(s.boardIndex, len(s.boards), pressed, s.rows())
 		}
 	case 3:
 		switch pressed {
@@ -219,7 +247,7 @@ func (s *session) navigate(ctx context.Context, pressed termutil.Key) error {
 		case termutil.KeyOpen:
 			return s.selectCategory(ctx, s.categoryIndex)
 		default:
-			s.categoryIndex = move(s.categoryIndex, len(s.categories)+1, pressed)
+			s.categoryIndex = move(s.categoryIndex, len(s.categories)+1, pressed, s.rows())
 		}
 	case 1:
 		switch {
@@ -230,7 +258,7 @@ func (s *session) navigate(ctx context.Context, pressed termutil.Key) error {
 			s.page = 0
 			s.level = 2
 		default:
-			s.articleIndex = move(s.articleIndex, len(s.articles), pressed)
+			s.articleIndex = move(s.articleIndex, len(s.articles), pressed, s.rows())
 		}
 	case 2:
 		switch pressed {
@@ -238,8 +266,10 @@ func (s *session) navigate(ctx context.Context, pressed termutil.Key) error {
 			s.clearArticle()
 			return s.loadArticles(ctx)
 		case termutil.KeyDown, termutil.KeyNextPage, termutil.KeyOpen:
+			s.resizeAnchor = nil
 			s.page = min(s.page+1, s.lastPage())
 		case termutil.KeyUp, termutil.KeyPrevPage:
+			s.resizeAnchor = nil
 			s.page = max(s.page-1, 0)
 		}
 	}
@@ -265,7 +295,11 @@ func (s *session) refreshArticle(ctx context.Context) error {
 		s.articleTitle = encoding.PrepareBig5(article.Title, fmt.Sprintf("文章 %d 標題", s.articleID), s.report)
 		body = encoding.PrepareBig5(body, fmt.Sprintf("文章 %d 內文", s.articleID), s.report)
 	}
-	s.lines = termutil.ArticleLines(body)
+	s.lines, s.offsets = termutil.ArticleLayout(body, s.columns())
+	if s.resizeAnchor != nil {
+		line := sort.Search(len(s.offsets), func(i int) bool { return s.offsets[i] > *s.resizeAnchor }) - 1
+		s.page = max(0, line) / s.rows()
+	}
 	s.page = min(s.page, s.lastPage())
 	return nil
 }
@@ -274,20 +308,22 @@ func (s *session) clearArticle() {
 	s.articleID = 0
 	s.articleTitle = ""
 	s.lines = nil
+	s.offsets = nil
+	s.resizeAnchor = nil
 	s.page = 0
 	s.level = 1
 }
 
-func move(index, total int, pressed termutil.Key) int {
+func move(index, total int, pressed termutil.Key, pageRows int) int {
 	switch pressed {
 	case termutil.KeyUp:
 		return max(index-1, 0)
 	case termutil.KeyDown:
 		return min(index+1, max(total-1, 0))
 	case termutil.KeyNextPage:
-		return min(index+contentRows, max(total-1, 0))
+		return min(index+pageRows, max(total-1, 0))
 	case termutil.KeyPrevPage:
-		return max(index-contentRows, 0)
+		return max(index-pageRows, 0)
 	default:
 		return index
 	}

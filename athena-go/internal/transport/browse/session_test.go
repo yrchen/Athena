@@ -2,6 +2,7 @@ package browse
 
 import (
 	"context"
+	"strings"
 	"testing"
 
 	"athena-go/internal/article"
@@ -62,16 +63,58 @@ func TestOpenUnavailableArticleReturnsToList(t *testing.T) {
 }
 
 func TestListPagingClampsAtBounds(t *testing.T) {
-	if got := move(0, 43, termutil.KeyNextPage); got != 20 {
+	if got := move(0, 43, termutil.KeyNextPage, 20); got != 20 {
 		t.Fatalf("下一頁：%d", got)
 	}
-	if got := move(40, 43, termutil.KeyNextPage); got != 42 {
+	if got := move(40, 43, termutil.KeyNextPage, 20); got != 42 {
 		t.Fatalf("末頁：%d", got)
 	}
-	if got := move(4, 43, termutil.KeyPrevPage); got != 0 {
+	if got := move(4, 43, termutil.KeyPrevPage, 20); got != 0 {
 		t.Fatalf("首頁：%d", got)
 	}
-	if got := move(0, 0, termutil.KeyNextPage); got != 0 {
+	if got := move(0, 0, termutil.KeyNextPage, 20); got != 0 {
 		t.Fatalf("空清單：%d", got)
+	}
+}
+
+func TestResizeKeepsSourcePosition(t *testing.T) {
+	reader := &readingCatalog{current: article.Article{Title: "合成文章", Body: strings.Repeat("短行\n", 45)}}
+	size := termutil.Size{Columns: 80, Rows: 24}
+	s := session{reader: reader, articleID: 1, level: 2, size: size, dimensions: func() termutil.Size { return size }}
+	if err := s.refreshArticle(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	s.page = 1
+	anchor := s.offsets[20]
+	size = termutil.Size{Columns: 60, Rows: 14}
+	s.updateSize()
+	if err := s.refreshArticle(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if s.page != 2 || s.offsets[s.page*s.rows()] != anchor {
+		t.Fatalf("頁碼 %d，位置 %d", s.page, s.offsets[s.page*s.rows()])
+	}
+}
+
+func TestResizeRoundTripPreservesSourceAnchor(t *testing.T) {
+	reader := &readingCatalog{current: article.Article{Title: "合成文章", Body: strings.Repeat("短行\n", 100)}}
+	size := termutil.Size{Columns: 80, Rows: 24}
+	s := session{reader: reader, articleID: 1, level: 2, size: size, dimensions: func() termutil.Size { return size }}
+	if err := s.refreshArticle(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	s.page = 2
+	size = termutil.Size{Columns: 80, Rows: 17}
+	s.updateSize()
+	if err := s.refreshArticle(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	size = termutil.Size{Columns: 80, Rows: 24}
+	s.updateSize()
+	if err := s.refreshArticle(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if s.page != 2 {
+		t.Fatalf("回到原尺寸的頁碼：%d", s.page)
 	}
 }

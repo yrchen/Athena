@@ -57,6 +57,10 @@ flowchart LR
 
 internal/transport/browse 共用看板、分類、文章選單、鍵位與分頁；Telnet 傳入訪客 Reader 和 Big5/UTF-8 輸出，SSH 的 browse 指令傳入會員 Reader 和 UTF-8 輸出。瀏覽選單本身無寫入契約，SSH 原有認證指令不變。
 
+## 終端尺寸（R12）
+
+Telnet NAWS、SSH PTY/window-change 使用共同尺寸模型，預設 80×24，支援 40–240 欄及 10–100 列；在下一次鍵盤操作重繪時套用新尺寸。共用瀏覽排版以實際欄寬及可呈現列高分頁，保留 ANSI 有限狀態與全半形計算；尺寸變更時依原文位置重新定位頁碼。
+
 ## 查詢與權限
 
 - **訪客**。app 將 `GuestReader` 傳入 Telnet 與 Web。查詢只回傳可見的公開看板與文章。Web 對不可讀的直接網址回傳 404。
