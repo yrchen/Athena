@@ -37,16 +37,25 @@ type webPage struct {
 	Previous, Next           string
 	Search                   bool
 	SearchField, SearchQuery string
+	Members, Login           bool
+	Account, LoginError      string
+	Status                   int
 }
 
-func Handler(reader board.Reader) http.Handler {
+func Handler(guest board.Reader) http.Handler {
+	readerFor := func(r *http.Request) board.Reader {
+		if state, ok := r.Context().Value(memberContextKey{}).(memberContext); ok && state.reader != nil {
+			return state.reader
+		}
+		return guest
+	}
 	routes := http.NewServeMux()
 	routes.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
 		number, ok := pageNumber(w, r)
 		if !ok {
 			return
 		}
-		items, err := reader.BoardsPage(r.Context(), number)
+		items, err := readerFor(r).BoardsPage(r.Context(), number)
 		showList(w, r, webPage{Title: "公開看板", Number: number}, "/boards/", items, err)
 	})
 	routes.HandleFunc("GET /search", func(w http.ResponseWriter, r *http.Request) {
@@ -57,7 +66,7 @@ func Handler(reader board.Reader) http.Handler {
 		}
 		page := webPage{Title: "搜尋", Search: true, SearchField: params.Get("field"), SearchQuery: params.Get("q")}
 		if !params.Has("q") {
-			showPage(w, page)
+			showPage(w, r, page)
 			return
 		}
 		search, err := (board.Search{Field: page.SearchField, Query: page.SearchQuery}).Validate()
@@ -70,7 +79,7 @@ func Handler(reader board.Reader) http.Handler {
 			return
 		}
 		page.Number = number
-		items, err := reader.SearchPage(r.Context(), search, number)
+		items, err := readerFor(r).SearchPage(r.Context(), search, number)
 		prefix := "/articles/"
 		if search.Field == "board" {
 			prefix = "/boards/"
@@ -83,7 +92,7 @@ func Handler(reader board.Reader) http.Handler {
 			http.NotFound(w, r)
 			return
 		}
-		entry, err := reader.Board(r.Context(), id)
+		entry, err := readerFor(r).Board(r.Context(), id)
 		if errors.Is(err, board.ErrNotFound) {
 			http.NotFound(w, r)
 			return
@@ -96,7 +105,7 @@ func Handler(reader board.Reader) http.Handler {
 		if !ok {
 			return
 		}
-		items, err := reader.ArticlesPage(r.Context(), entry.ID, number)
+		items, err := readerFor(r).ArticlesPage(r.Context(), entry.ID, number)
 		showList(w, r, webPage{Title: contentpkg.PlainText(entry.Title), Board: entry.ID, Number: number}, "/articles/", items, err)
 	})
 	routes.HandleFunc("GET /articles/{id}", func(w http.ResponseWriter, r *http.Request) {
@@ -105,7 +114,7 @@ func Handler(reader board.Reader) http.Handler {
 			http.NotFound(w, r)
 			return
 		}
-		article, err := reader.Article(r.Context(), id)
+		article, err := readerFor(r).Article(r.Context(), id)
 		if errors.Is(err, board.ErrNotFound) {
 			http.NotFound(w, r)
 			return
@@ -114,7 +123,7 @@ func Handler(reader board.Reader) http.Handler {
 			http.Error(w, "暫時無法取得文章", http.StatusInternalServerError)
 			return
 		}
-		entry, err := reader.Board(r.Context(), article.BoardID)
+		entry, err := readerFor(r).Board(r.Context(), article.BoardID)
 		if errors.Is(err, board.ErrNotFound) {
 			http.NotFound(w, r)
 			return
@@ -123,7 +132,7 @@ func Handler(reader board.Reader) http.Handler {
 			http.Error(w, "暫時無法取得看板", http.StatusInternalServerError)
 			return
 		}
-		reactions, err := reader.Reactions(r.Context(), id)
+		reactions, err := readerFor(r).Reactions(r.Context(), id)
 		if errors.Is(err, board.ErrNotFound) {
 			http.NotFound(w, r)
 			return
@@ -132,18 +141,22 @@ func Handler(reader board.Reader) http.Handler {
 			http.Error(w, "暫時無法取得推文", http.StatusInternalServerError)
 			return
 		}
-		showPage(w, webPage{
+		showPage(w, r, webPage{
 			Reactions:  renderReactions(reactions),
 			BoardTitle: contentpkg.PlainText(entry.Title),
 			Title:      contentpkg.PlainText(article.Title), Board: article.BoardID, Article: true,
 			Byline: article.Byline(), Body: renderArticle(article.Body),
 		})
 	})
+	return withHeaders(routes)
+}
+
+func withHeaders(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
-		w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'")
+		w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'")
 		w.Header().Set("X-Content-Type-Options", "nosniff")
-		routes.ServeHTTP(w, r)
+		next.ServeHTTP(w, r)
 	})
 }
 
@@ -193,15 +206,25 @@ func showList(w http.ResponseWriter, r *http.Request, page webPage, prefix strin
 	for _, entry := range items.Entries {
 		page.Links = append(page.Links, webLink{URL: prefix + strconv.FormatInt(entry.ID, 10), Title: contentpkg.PlainText(entry.Title)})
 	}
-	showPage(w, page)
+	showPage(w, r, page)
 }
 
-func showPage(w http.ResponseWriter, page webPage) {
+func showPage(w http.ResponseWriter, r *http.Request, page webPage) {
+	if state, ok := r.Context().Value(memberContextKey{}).(memberContext); ok {
+		page.Members = true
+		page.Account = state.principal.Name
+		if page.Account != "" && page.Title == "公開看板" && page.Board == 0 && !page.Article && !page.Search {
+			page.Title = "會員看板"
+		}
+	}
 	var output bytes.Buffer
 	if err := pageTemplate.Execute(&output, page); err != nil {
 		http.Error(w, "暫時無法顯示頁面", http.StatusInternalServerError)
 		return
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	if page.Status != 0 {
+		w.WriteHeader(page.Status)
+	}
 	w.Write(output.Bytes())
 }

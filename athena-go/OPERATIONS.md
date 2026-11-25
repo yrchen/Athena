@@ -30,3 +30,7 @@ docker compose run --rm athena -db /data/new.sqlite check
 ## 候選版本的證據
 
 記錄候選 commit、GitLab CI、實際終端用戶端的 80×24 Big5／UTF-8 畫面、SSH 會員發文與板務、重啟、資料核對、還原時間及回復結果。CI 與本機測試使用合成資料。
+
+## Web 會員連線
+
+公開 HTTP 預設不接受會員登入。正式站啟用會員功能時使用 `-web-tls-cert` 與 `-web-tls-key` 指定有效 TLS 憑證及私鑰，並以 HTTPS 連線；憑證與私鑰應由維運者管理、不得提交至版本庫。`-web-local-http`／`ATHENA_WEB_LOCAL_HTTP=1` 僅供隔離合成資料測試。工作階段僅存在程序記憶體，服務重啟後需重新登入。

@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"crypto/tls"
 	"embed"
 	"encoding/json"
 	"errors"
@@ -32,11 +33,17 @@ func Run() error {
 	database := flag.String("db", "", "SQLite 檔案路徑，省略時使用記憶體示範站")
 	demo := flag.Bool("demo", false, "以合成資料初始化新資料庫")
 	sshAddr := flag.String("ssh-listen", "", "UTF-8 SSH 監聽位址")
-	webAddr := flag.String("web-listen", "", "Web 唯讀瀏覽監聽位址")
+	webAddr := flag.String("web-listen", "", "Web 監聽位址")
+	webCert := flag.String("web-tls-cert", "", "Web HTTPS 憑證")
+	webKey := flag.String("web-tls-key", "", "Web HTTPS 私鑰")
+	webLocal := flag.Bool("web-local-http", false, "僅供隔離本機測試的 HTTP 會員登入")
 	keyFile := flag.String("ssh-key", "", "SSH 主機私鑰檔案")
 	legacyRoot := flag.String("legacy-root", "", "舊站備份唯讀目錄")
 	legacyFormat := flag.String("legacy-format", "", "舊站備份格式")
 	flag.Parse()
+	if (*webCert == "") != (*webKey == "") || (*webCert != "" && *webLocal) {
+		return errors.New("Web HTTPS 須同時指定憑證與私鑰，且不能與本機 HTTP 同時啟用")
+	}
 	if flag.Arg(0) == "preflight" {
 		report, err := legacy.Scan(*legacyRoot, *legacyFormat, flag.Args()[1:], nil, nil)
 		if err != nil {
@@ -124,14 +131,32 @@ func Run() error {
 			return err
 		}
 		defer listener.Close()
+		handler := web.Handler(c.GuestReader())
+		var tlsConfig *tls.Config
+		if *webCert != "" {
+			certificate, err := tls.LoadX509KeyPair(*webCert, *webKey)
+			if err != nil {
+				return err
+			}
+			tlsConfig = &tls.Config{Certificates: []tls.Certificate{certificate}, MinVersion: tls.VersionTLS12}
+			handler = web.MemberHandler(c, true)
+		} else if *webLocal {
+			handler = web.MemberHandler(c, false)
+		}
 		web := &http.Server{
-			Handler: web.Handler(c.GuestReader()), ReadHeaderTimeout: 5 * time.Second,
+			Handler: handler, TLSConfig: tlsConfig, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second,
 			WriteTimeout: 15 * time.Second, IdleTimeout: 30 * time.Second, MaxHeaderBytes: 16 * 1024,
 		}
 		defer web.Close()
 		log.Printf("Athena Web %s", listener.Addr())
 		go func() {
-			if err := web.Serve(listener); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			var err error
+			if tlsConfig != nil {
+				err = web.ServeTLS(listener, "", "")
+			} else {
+				err = web.Serve(listener)
+			}
+			if err != nil && !errors.Is(err, http.ErrServerClosed) {
 				log.Printf("Web: %v", err)
 			}
 		}()
