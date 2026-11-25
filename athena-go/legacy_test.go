@@ -2,6 +2,7 @@ package main
 
 import (
 	"athena-go/internal/board"
+	"athena-go/internal/legacy"
 	"athena-go/internal/storage/sqlite"
 	"encoding/binary"
 	"os"
@@ -55,7 +56,7 @@ func TestLegacyPreflightAndIdempotentImport(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer c.Close()
-	report, err := sqlite.ScanLegacy(dir, sqlite.LegacyI386, []string{"Public", "Private"}, nil, nil)
+	report, err := legacy.Scan(dir, legacy.FormatI386, []string{"Public", "Private"}, nil, nil)
 	if err != nil || report.Readable != 2 || report.Missing != 1 || report.DecodingErrors != 1 || report.Skipped != 1 {
 		t.Fatalf("report %+v, err %v", report, err)
 	}
@@ -64,13 +65,13 @@ func TestLegacyPreflightAndIdempotentImport(t *testing.T) {
 		t.Fatalf("dry run modified the catalog: %v %v", before, err)
 	}
 	for i := 0; i < 2; i++ {
-		report, err := c.ImportLegacy(t.Context(), dir, sqlite.LegacyI386, []string{"Public", "Private"})
+		report, err := c.ImportLegacy(t.Context(), dir, legacy.FormatI386, []string{"Public", "Private"})
 		if err != nil || report.Imported != 2*(1-i) {
 			t.Fatalf("attempt %d: %+v %v", i, report, err)
 		}
 	}
 	put("boards/Public/M.946684801.A", encode("補回的舊文"))
-	if _, err := c.ImportLegacy(t.Context(), dir, sqlite.LegacyI386, []string{"Public"}); err != nil {
+	if _, err := c.ImportLegacy(t.Context(), dir, legacy.FormatI386, []string{"Public"}); err != nil {
 		t.Fatal(err)
 	}
 	reader := c.Reader(board.GuestAccess)

@@ -3,6 +3,7 @@ package sqlite
 import (
 	"athena-go/internal/administration"
 	"athena-go/internal/article"
+	"athena-go/internal/board"
 	"athena-go/internal/identity"
 	"context"
 	"database/sql"
@@ -33,11 +34,8 @@ CREATE INDEX moderation_article ON moderation_log(article_id);
 `
 
 func (c *Catalog) CreateBoard(ctx context.Context, p identity.Principal, title string, public bool) (int64, error) {
-	if !p.Staff {
-		return 0, identity.ErrDenied
-	}
-	if !article.ValidTitle(title) {
-		return 0, article.ErrInvalidText
+	if err := board.ValidateCreation(p, title); err != nil {
+		return 0, err
 	}
 	var id int64
 	err := c.write(ctx, func(tx *sql.Tx) error {
@@ -72,8 +70,8 @@ SELECT accounts.id FROM accounts, boards WHERE accounts.name = ? AND boards.id =
 }
 
 func (c *Catalog) Post(ctx context.Context, p identity.Principal, boardID, replyTo int64, title, body string) (int64, error) {
-	if !article.ValidBody(body) || (replyTo == 0 && !article.ValidTitle(title)) {
-		return 0, article.ErrInvalidText
+	if err := article.ValidatePost(replyTo, title, body); err != nil {
+		return 0, err
 	}
 	var id int64
 	err := c.write(ctx, func(tx *sql.Tx) error {
@@ -104,8 +102,8 @@ VALUES (?,?,?,?,?,?,?) RETURNING id`, boardID, title, body, p.ID, p.Name, time.N
 }
 
 func (c *Catalog) Moderate(ctx context.Context, p identity.Principal, articleID int64, hidden bool, reason string) error {
-	if !article.ValidTitle(reason) {
-		return article.ErrInvalidText
+	if err := administration.ValidateReason(reason); err != nil {
+		return err
 	}
 	return c.write(ctx, func(tx *sql.Tx) error {
 		if err := c.checkSession(ctx, tx, p); err != nil {

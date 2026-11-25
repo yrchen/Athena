@@ -17,3 +17,10 @@ type Mailbox interface {
 	Inbox(context.Context, identity.Principal) ([]article.Entry, error)
 	ReadMail(context.Context, identity.Principal, int64) (Message, error)
 }
+
+func ValidateMessage(subject, body string) error {
+	if !article.ValidTitle(subject) || !article.ValidBody(body) {
+		return article.ErrInvalidText
+	}
+	return nil
+}

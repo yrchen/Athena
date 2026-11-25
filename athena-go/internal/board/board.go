@@ -30,3 +30,13 @@ type Manager interface {
 	CreateBoard(context.Context, identity.Principal, string, bool) (int64, error)
 	AssignModerator(context.Context, identity.Principal, int64, string) error
 }
+
+func ValidateCreation(p identity.Principal, title string) error {
+	if !p.Staff {
+		return identity.ErrDenied
+	}
+	if !article.ValidTitle(title) {
+		return article.ErrInvalidText
+	}
+	return nil
+}

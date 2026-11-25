@@ -23,8 +23,8 @@ CREATE INDEX private_mail_inbox ON private_mail(recipient_id,id);
 `
 
 func (c *Catalog) SendMail(ctx context.Context, p identity.Principal, recipient, subject, body string) (int64, error) {
-	if !article.ValidTitle(subject) || !article.ValidBody(body) {
-		return 0, article.ErrInvalidText
+	if err := mail.ValidateMessage(subject, body); err != nil {
+		return 0, err
 	}
 	var id int64
 	err := c.write(ctx, func(tx *sql.Tx) error {

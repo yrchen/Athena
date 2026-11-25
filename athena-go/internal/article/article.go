@@ -56,3 +56,10 @@ func (article Article) Byline() string {
 	}
 	return author
 }
+
+func ValidatePost(replyTo int64, title, body string) error {
+	if !ValidBody(body) || (replyTo == 0 && !ValidTitle(title)) {
+		return ErrInvalidText
+	}
+	return nil
+}

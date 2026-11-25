@@ -1,6 +1,7 @@
 package administration
 
 import (
+	"athena-go/internal/article"
 	"athena-go/internal/identity"
 	"context"
 )
@@ -14,4 +15,11 @@ type ModerationEvent struct {
 type Moderation interface {
 	Moderate(context.Context, identity.Principal, int64, bool, string) error
 	ModerationLog(context.Context, identity.Principal, int64) ([]ModerationEvent, error)
+}
+
+func ValidateReason(reason string) error {
+	if !article.ValidTitle(reason) {
+		return article.ErrInvalidText
+	}
+	return nil
 }

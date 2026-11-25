@@ -1,6 +1,7 @@
 package main
 
 import (
+	"athena-go/internal/legacy"
 	"athena-go/internal/storage/sqlite"
 	"context"
 	"embed"
@@ -39,7 +40,7 @@ func run() error {
 	legacyFormat := flag.String("legacy-format", "", "舊站備份格式")
 	flag.Parse()
 	if flag.Arg(0) == "preflight" {
-		report, err := sqlite.ScanLegacy(*legacyRoot, *legacyFormat, flag.Args()[1:], nil, nil)
+		report, err := legacy.Scan(*legacyRoot, *legacyFormat, flag.Args()[1:], nil, nil)
 		if err != nil {
 			return err
 		}
