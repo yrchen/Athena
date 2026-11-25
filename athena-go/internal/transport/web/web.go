@@ -29,7 +29,7 @@ type webPage struct {
 	BoardTitle string
 	Article    bool
 	Byline     string
-	Body       []articleSpan
+	Body       []articleRun
 	Reactions  []webReaction
 	Links      []webLink
 }

@@ -127,7 +127,7 @@ func TestWebArticlePresentation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	post, err := c.Post(ctx, op, id, 0, "合成文章", "\x1b[31;1m紅色中文\x1b[0m\n普通文字 https://example.org/read")
+	post, err := c.Post(ctx, op, id, 0, "合成文章", "\x1b[31;1m紅色中文\x1b[0m\n普通文字 https://example.org/read。接續中文 https://example.org/topic_(guide) https://example.org/\x1b[32mcolor\x1b[0m/path")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -145,7 +145,7 @@ func TestWebArticlePresentation(t *testing.T) {
 		t.Fatalf("HTTP %d", w.Code)
 	}
 	body := w.Body.String()
-	for _, want := range []string{`<span style="color:#ef7777;font-weight:700;">紅色中文</span>` + "\n普通文字", `href="https://example.org/read"`, "operator", " UTC", "推文", "合成推文", "合成噓文", "合成留言", "<strong>推</strong>", "<strong>噓</strong>", "<strong>留言</strong>"} {
+	for _, want := range []string{`<span style="color:#ef7777;font-weight:700;">紅色中文</span><span>` + "\n普通文字", `href="https://example.org/read"`, `href="https://example.org/topic_%28guide%29"`, `href="https://example.org/color/path"`, "operator", " UTC", "推文", "合成推文", "合成噓文", "合成留言", "<strong>推</strong>", "<strong>噓</strong>", "<strong>留言</strong>"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("missing %q", want)
 		}

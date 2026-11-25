@@ -33,7 +33,7 @@ small { color:#c1cbd8 }
 <header><nav aria-label="站內導覽"><a class="brand" href="/">雅典娜 BBS</a><a href="/"{{if not .Board}} aria-current="page"{{end}}>公開看板</a>{{if .Board}}{{if .Article}}<a href="/boards/{{.Board}}">{{.BoardTitle}}</a><span aria-current="page">文章</span>{{else}}<span aria-current="page">{{.Title}}</span>{{end}}{{end}}</nav></header>
 <main id="main" tabindex="-1">
 <h1>{{.Title}}</h1>
-{{if .Article}}<article>{{if .Byline}}<small>{{.Byline}}</small>{{end}}<pre>{{range .Body}}{{if .URL}}<a href="{{.URL}}"{{if .Style}} style="{{.Style}}"{{end}}>{{.Text}}</a>{{else if .Style}}<span style="{{.Style}}">{{.Text}}</span>{{else}}{{.Text}}{{end}}{{end}}</pre></article>
+{{if .Article}}<article>{{if .Byline}}<small>{{.Byline}}</small>{{end}}<pre>{{range .Body}}{{if .URL}}<a href="{{.URL}}">{{end}}{{range .Spans}}{{if .Style}}<span style="{{.Style}}">{{.Text}}</span>{{else}}<span>{{.Text}}</span>{{end}}{{end}}{{if .URL}}</a>{{end}}{{end}}</pre></article>
 <section class="reactions" aria-label="推文"><h2>推文</h2><ul>{{range .Reactions}}<li><strong>{{.Kind}}</strong> {{.Author}} <small>{{.Time}}</small><p>{{.Body}}</p></li>{{else}}<li>目前沒有推文。</li>{{end}}</ul></section>
 {{else}}<ul>{{range .Links}}<li><a href="{{.URL}}">{{.Title}}</a></li>{{else}}<li>目前沒有項目。</li>{{end}}</ul>{{end}}
 </main>

@@ -8,16 +8,17 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 
 	"athena-go/internal/article"
 )
 
 var sgrPattern = regexp.MustCompile("\x1b\\[[0-9;]*m")
-var linkPattern = regexp.MustCompile(`https?://[^\s<>"\x00-\x1f]+`)
+var linkPattern = regexp.MustCompile(`https?://[^\s\p{Z}<>"\x00-\x1f，。！？、（）【】]+`)
 
 type articleSpan struct {
-	Text, URL string
-	Style     template.CSS
+	Text  string
+	Style template.CSS
 }
 
 type ansiStyle struct {
@@ -167,27 +168,42 @@ func (s ansiStyle) css() template.CSS {
 	return template.CSS(b.String())
 }
 
-func renderArticle(body string) []articleSpan {
+type articleRun struct {
+	URL   string
+	Spans []articleSpan
+}
+
+func trimLink(text string) string {
+	for {
+		before := text
+		text = strings.TrimRight(text, ".,;!?")
+		for _, pair := range []struct{ open, close string }{{"(", ")"}, {"[", "]"}, {"{", "}"}} {
+			if strings.HasSuffix(text, pair.close) && strings.Count(text, pair.close) > strings.Count(text, pair.open) {
+				text = strings.TrimSuffix(text, pair.close)
+			}
+		}
+		if text == before {
+			return text
+		}
+	}
+}
+
+func renderArticle(body string) []articleRun {
 	var spans []articleSpan
+	var plain strings.Builder
 	var style ansiStyle
 	appendText := func(text string) {
-		text = article.PlainText(text)
-		start := 0
-		for _, m := range linkPattern.FindAllStringIndex(text, -1) {
-			candidate := strings.TrimRight(text[m[0]:m[1]], ".,;!?)]}，。！？、）】")
-			u, err := url.Parse(candidate)
-			if err != nil || u.Hostname() == "" || (u.Scheme != "http" && u.Scheme != "https") {
-				continue
+		text = strings.Map(func(r rune) rune {
+			if r == '\n' || r == '\t' || unicode.IsPrint(r) {
+				return r
 			}
-			if m[0] > start {
-				spans = append(spans, articleSpan{Text: text[start:m[0]], Style: style.css()})
-			}
-			spans = append(spans, articleSpan{Text: candidate, URL: candidate, Style: style.css()})
-			start = m[0] + len(candidate)
+			return -1
+		}, text)
+		if text == "" {
+			return
 		}
-		if start < len(text) {
-			spans = append(spans, articleSpan{Text: text[start:], Style: style.css()})
-		}
+		spans = append(spans, articleSpan{Text: text, Style: style.css()})
+		plain.WriteString(text)
 	}
 	start := 0
 	for _, m := range sgrPattern.FindAllStringIndex(body, -1) {
@@ -196,7 +212,40 @@ func renderArticle(body string) []articleSpan {
 		start = m[1]
 	}
 	appendText(body[start:])
-	return spans
+	text := plain.String()
+	// Consume each styled span in source order so a URL crossing SGR changes
+	// remains one link, while the visible text retains its original style.
+	var runs []articleRun
+	pos, spanIndex, spanOffset := 0, 0, 0
+	consume := func(end int, target string) {
+		if end == pos {
+			return
+		}
+		run := articleRun{URL: target}
+		for pos < end {
+			span := spans[spanIndex]
+			n := min(end-pos, len(span.Text)-spanOffset)
+			run.Spans = append(run.Spans, articleSpan{Text: span.Text[spanOffset : spanOffset+n], Style: span.Style})
+			pos += n
+			spanOffset += n
+			if spanOffset == len(span.Text) {
+				spanIndex++
+				spanOffset = 0
+			}
+		}
+		runs = append(runs, run)
+	}
+	for _, m := range linkPattern.FindAllStringIndex(text, -1) {
+		candidate := trimLink(text[m[0]:m[1]])
+		u, err := url.Parse(candidate)
+		if err != nil || u.Hostname() == "" || (u.Scheme != "http" && u.Scheme != "https") {
+			continue
+		}
+		consume(m[0], "")
+		consume(m[0]+len(candidate), candidate)
+	}
+	consume(len(text), "")
+	return runs
 }
 
 type webReaction struct{ Kind, Author, Body, Time string }
