@@ -228,9 +228,10 @@ func serveConnections(ctx context.Context, name string, listener net.Listener, c
 	log.Printf("Athena %s %s", name, listener.Addr())
 	slots := make(chan struct{}, capacity)
 	var active sync.WaitGroup
+	ctx, cancel := context.WithCancel(ctx)
 	stopAccept := context.AfterFunc(ctx, func() { listener.Close() })
 	defer stopAccept()
-	defer active.Wait()
+	defer func() { cancel(); active.Wait() }()
 	for {
 		conn, err := listener.Accept()
 		if err != nil {

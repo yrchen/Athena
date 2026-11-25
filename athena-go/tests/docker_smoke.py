@@ -63,6 +63,18 @@ def ready(expected='站務公告'):
     raise RuntimeError('Web listener did not become ready')
 
 
+def healthy():
+    container = docker('ps','-q','athena')
+    end = time.monotonic() + 30
+    while time.monotonic() < end:
+        status = subprocess.check_output(['docker','inspect','--format','{{.State.Health.Status}}',container],text=True).strip()
+        if status == 'healthy':
+            print('Docker health status: healthy',flush=True)
+            return
+        time.sleep(.25)
+    raise RuntimeError('Docker healthcheck did not become healthy')
+
+
 def key():
     return docker('exec', '-T', 'athena', 'cat', '/data/ssh_host_ed25519_key.pub').split()[:2]
 
@@ -101,8 +113,11 @@ try:
     docker('up', '-d', '--build')
     architecture = subprocess.check_output(['docker','image','inspect','--format','{{.Architecture}}',image], text=True).strip()
     print(f'Image architecture: {architecture}', flush=True)
+    if args.platform:
+        assert architecture == args.platform.split('/')[1], architecture
     empty = ready('目前沒有項目')
     assert visit(empty, '/healthz') == 'ok\n'
+    healthy()
     docker('exec','-T','athena','athena','-db','/data/athena.sqlite','health','http://127.0.0.1:8080/healthz')
     assert '站務公告' not in visit(empty, '/')
     docker('down', '--volumes')
@@ -221,6 +236,7 @@ try:
         if args.baseline_image:
             print('Baseline image to new image: unchanged volume and SSH host key PASS', flush=True)
         assert visit(web, '/healthz') == 'ok\n'
+        healthy()
         container = docker('ps','-q','athena')
         with socket.create_connection(('127.0.0.1', port(2323)), timeout=5) as idle:
             idle.recv(4096)
