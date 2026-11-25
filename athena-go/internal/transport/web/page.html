@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{.Title}} · 雅典娜 BBS</title>
+<style>
+:root { color-scheme: dark; background:#11151a; color:#e8ebf0; font: 1rem/1.65 system-ui,sans-serif }
+body { max-width: 64rem; margin: 0 auto; padding: 0 clamp(1rem, 4vw, 2rem) 3rem }
+header { padding: 1.25rem 0; border-bottom:1px solid #42505f }
+nav { display:flex; flex-wrap:wrap; align-items:center; gap:.5rem 1rem }
+nav > * { min-width:0; overflow-wrap:anywhere }
+.brand { font-weight:700; color:#fcd080; text-decoration:none }
+.skip { position:absolute; top:0; transform:translateY(-150%); padding:.5rem; background:#1a2028 }
+.skip:focus { transform:none }
+main { max-width:48rem; margin:auto }
+[aria-current="page"] { color:#c1cbd8 }
+@media (max-width: 36rem) { h1 { font-size:1.5rem } }
+a { color:#9de1cd; text-underline-offset:.18em }
+a:focus-visible { outline:2px solid #fcd080; outline-offset:4px }
+h1 { line-height:1.25; overflow-wrap:anywhere; margin-top:2rem }
+ul { padding:0; list-style:none }
+li a { display:block; padding:.8rem .5rem; border-bottom:1px solid #42505f; overflow-wrap:anywhere }
+li a:hover { background:#1a2028 }
+pre { white-space:pre-wrap; overflow-wrap:anywhere; font:inherit; padding:1rem; background:#1a2028 }
+small { color:#c1cbd8 }
+</style>
+</head>
+<body>
+<a class="skip" href="#main">跳至主要內容</a>
+<header><nav aria-label="站內導覽"><a class="brand" href="/">雅典娜 BBS</a><a href="/"{{if not .Board}} aria-current="page"{{end}}>公開看板</a>{{if .Board}}{{if .Article}}<a href="/boards/{{.Board}}">{{.BoardTitle}}</a><span aria-current="page">文章</span>{{else}}<span aria-current="page">{{.Title}}</span>{{end}}{{end}}</nav></header>
+<main id="main" tabindex="-1">
+<h1>{{.Title}}</h1>
+{{if .Article}}<article>{{if .Byline}}<small>{{.Byline}}</small>{{end}}<pre>{{.Body}}</pre></article>
+{{else}}<ul>{{range .Links}}<li><a href="{{.URL}}">{{.Title}}</a></li>{{else}}<li>目前沒有項目。</li>{{end}}</ul>{{end}}
+</main>
+</body>
+</html>

@@ -68,3 +68,45 @@ func TestWebUsesPublicReadRules(t *testing.T) {
 		})
 	}
 }
+
+func TestWebPublicNavigation(t *testing.T) {
+	ctx := t.Context()
+	c, err := openStation(ctx, "", nil, t.Logf)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	op, err := c.Bootstrap(ctx, "operator", "synthetic administrator password")
+	if err != nil {
+		t.Fatal(err)
+	}
+	id, err := c.CreateBoard(ctx, op, "合成看板", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.Post(ctx, op, id, 0, "合成文章", "繁體中文內文"); err != nil {
+		t.Fatal(err)
+	}
+	handler := web.Handler(c.GuestReader())
+	for _, tc := range []struct {
+		path     string
+		expected []string
+	}{
+		{"/", []string{`href="#main"`, `id="main"`, `href="/boards/1"`, "合成看板"}},
+		{"/boards/1", []string{`aria-current="page"`, `href="/articles/1"`, "合成看板"}},
+		{"/articles/1", []string{`href="/boards/1"`, "合成看板", "合成文章", "繁體中文內文"}},
+	} {
+		t.Run(tc.path, func(t *testing.T) {
+			w := httptest.NewRecorder()
+			handler.ServeHTTP(w, httptest.NewRequest(http.MethodGet, tc.path, nil))
+			if w.Code != http.StatusOK {
+				t.Fatalf("HTTP %d", w.Code)
+			}
+			for _, expected := range tc.expected {
+				if !strings.Contains(w.Body.String(), expected) {
+					t.Errorf("missing %q", expected)
+				}
+			}
+		})
+	}
+}
