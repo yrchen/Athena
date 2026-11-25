@@ -95,10 +95,22 @@ ssh -p 2222 operator@127.0.0.1
 ## 驗證
 
 ```sh
+go build -o /tmp/athena ./cmd/athena
 go test -race ./...
 go vet ./...
+test -z "$(gofmt -l cmd internal)"
 ```
 
 `internal/app/fixtures/boards.json` 宣告文章的來源編碼。公告以 Big5 儲存並含 ANSI 色彩，編碼測試文章以 UTF-8 儲存並含 Big5 無法表示的字元。測試會檢查兩種輸出模式、訪客瀏覽、文章翻頁、全形字換行、轉碼例外、SQLite 重啟持久性與讀取權限。
+
+### 容器端到端驗收
+
+在具 Docker Compose、Python 3（POSIX PTY）及 OpenSSH client 的環境執行：
+
+```sh
+python3 tests/docker_smoke.py
+```
+
+此測試使用獨立映像名稱、Compose 專案及臨時資料卷；以合成帳號與文章驗收空站、Big5/UTF-8 Telnet、Web、SSH 註冊與發文、站內信、備份及容器重建後的 SQLite 資料與主機金鑰。測試只清理自己的容器與資料卷，不會停止或重用展示服務。
 
 [第一版的範圍與決策](../docs/adr/0001-go-telnet-first-milestone.md)

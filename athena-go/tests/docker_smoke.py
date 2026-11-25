@@ -1,0 +1,240 @@
+#!/usr/bin/env python3
+"""Isolated Docker smoke: synthetic data and ephemeral Compose resources."""
+import contextlib
+import errno
+import fcntl
+import os
+import pathlib
+import pty
+import re
+import select
+import socket
+import struct
+import subprocess
+import tempfile
+import termios
+import time
+import urllib.request
+import uuid
+
+workdir = pathlib.Path(__file__).resolve().parents[1]
+project = 'athena-m1-smoke-' + uuid.uuid4().hex[:12]
+image = 'athena-go:' + project
+workspace = tempfile.TemporaryDirectory(prefix=project)
+override = pathlib.Path(workspace.name) / 'compose.yaml'
+override.write_text('services:\n  athena:\n    image: ' + image + '\n')
+env = dict(os.environ, ATHENA_DEMO='1', ATHENA_TELNET_PORT='0', ATHENA_SSH_PORT='0', ATHENA_WEB_PORT='0')
+compose = ['docker', 'compose', '-p', project, '-f', str(workdir/'compose.yaml'), '-f', str(override)]
+
+def docker(*args, **kwargs):
+    return subprocess.check_output(compose + list(args), env=env, cwd=workdir, text=True, **kwargs).strip()
+
+def port(number):
+    bind = docker('port', 'athena', str(number))
+    assert bind.startswith('127.0.0.1:'), bind
+    return int(bind.rsplit(':', 1)[1])
+
+def visit(number, path):
+    with urllib.request.urlopen(f'http://127.0.0.1:{number}{path}', timeout=3) as response:
+        assert response.status == 200
+        return response.read().decode('utf-8')
+
+def ready(expected='站務公告'):
+    end = time.monotonic() + 15
+    while time.monotonic() < end:
+        try:
+            number = port(8080)
+            body = visit(number, '/')
+        except (OSError, subprocess.CalledProcessError):
+            time.sleep(.15)
+            continue
+        assert expected in body, body
+        return number
+    raise RuntimeError('Web listener did not become ready')
+
+class Terminal:
+    def __init__(self, args):
+        self.pid, self.fd = pty.fork()
+        if self.pid == 0:
+            os.chdir(workdir)
+            os.execvpe(args[0], args, env)
+        fcntl.ioctl(self.fd, termios.TIOCSWINSZ, struct.pack('HHHH', 24, 80, 0, 0))
+        self.buffer = b''
+    def wait(self, marker):
+        mark = marker.encode()
+        end = time.monotonic()+15
+        while mark not in self.buffer:
+            readable, _, _ = select.select([self.fd], [], [], max(0, end-time.monotonic()))
+            if not readable:
+                raise RuntimeError(f'PTY did not receive {marker!r}')
+            try:
+                chunk = os.read(self.fd, 4096)
+            except OSError as exc:
+                if exc.errno != errno.EIO:
+                    raise
+                chunk = b''
+            if not chunk:
+                raise RuntimeError(f'PTY closed unexpectedly while waiting for {marker!r}')
+            self.buffer += chunk
+        before, self.buffer = self.buffer.split(mark, 1)
+        return before.decode('utf-8', errors='replace')
+    def send(self, line):
+        os.write(self.fd, line.encode()+b'\r')
+    def finish(self):
+        deadline = time.monotonic()+15
+        while time.monotonic()<deadline:
+            who, state = os.waitpid(self.pid, os.WNOHANG)
+            if who:
+                self.pid = 0
+                os.close(self.fd)
+                return os.waitstatus_to_exitcode(state)
+            time.sleep(.04)
+        raise RuntimeError('PTY child did not finish')
+    def __enter__(self):
+        return self
+    def __exit__(self, *unused):
+        if self.pid:
+            with contextlib.suppress(ProcessLookupError):
+                os.kill(self.pid, 15)
+            os.waitpid(self.pid, 0)
+            os.close(self.fd)
+
+def key():
+    return docker('exec', '-T', 'athena', 'cat', '/data/ssh_host_ed25519_key.pub').split()[:2]
+
+def login(known_hosts, public_key, user="operator", method="password"):
+    ssh_port = port(2222)
+    known_hosts.write_text(f'[127.0.0.1]:{ssh_port} '+' '.join(public_key)+'\n')
+    return Terminal(['/usr/bin/ssh', '-F', '/dev/null', '-tt', '-o', 'LogLevel=ERROR', '-o', f'UserKnownHostsFile={known_hosts}',
+                     '-o', 'StrictHostKeyChecking=yes', '-o', f'PreferredAuthentications={method}', '-p', str(ssh_port), f'{user}@127.0.0.1'])
+
+def telnet_verify(encoding):
+    with socket.create_connection(('127.0.0.1', port(2323)), timeout=5) as conn:
+        pending = b''
+        def until(text):
+            nonlocal pending
+            mark = text.encode(encoding)
+            while mark not in pending:
+                packet = conn.recv(4096)
+                assert packet
+                pending += packet
+            first, pending = pending.split(mark, 1)
+            return first+mark
+        until('1) Big5  2) UTF-8 [1] ')
+        conn.sendall(b'\xff\xfd\x00\xff\xfd\x01\xff\xfd\x03\xff\xfb\x03' + (b'\r\n' if encoding=='big5' else b'2\r\n'))
+        until('請輸入訪客帳號 guest：')
+        conn.sendall(b'guest\r\n')
+        assert '站務公告'.encode(encoding) in until('Q 離站')
+        conn.sendall(b'\r\n')
+        assert '雅典娜的第一篇公告'.encode(encoding) in until('Q 離站')
+        conn.sendall(b'\r\n')
+        assert '\x1b[1;33m歡迎來到雅典娜！\x1b[0m'.encode(encoding) in until('Q 離站')
+        conn.sendall(b'q')
+        until('下次見！')
+
+try:
+    env['ATHENA_DEMO'] = '0'
+    docker('up', '-d', '--build')
+    empty = ready('目前沒有項目')
+    assert '站務公告' not in visit(empty, '/')
+    docker('down', '--volumes')
+    env['ATHENA_DEMO'] = '1'
+    print('Default without demo: clean empty catalog PASS', flush=True)
+    docker('up', '-d', '--no-build')
+    web = ready()
+    uid = docker('exec','-T','athena','id','-u')
+    assert uid == '10001', uid
+    telnet_verify('big5')
+    telnet_verify('utf-8')
+    pub = key()
+    password = 'synthetic docker administrator password'
+    with Terminal(compose+['run','--rm','athena','bootstrap','operator']) as term:
+        term.wait('站務密碼: ')
+        term.send(password)
+        assert term.finish() == 0
+
+    with tempfile.TemporaryDirectory() as directory:
+        known = pathlib.Path(directory)/'known_hosts'
+        with login(known, pub) as term:
+            term.wait('password: ')
+            term.send(password)
+            term.wait('> ')
+            term.send('post 1')
+            term.wait('主旨: ')
+            term.send('Docker 持久化')
+            term.wait('句點。')
+            term.send('合成資料')
+            term.send('.')
+            term.wait('已發表')
+            term.wait('> ')
+            term.send('invite')
+            term.wait('邀請碼 ')
+            invitation = term.wait('\r\n').strip()
+            assert re.fullmatch(r'[0-9a-f]{64}', invitation)
+            term.wait('> ')
+        member_password = 'synthetic docker member password'
+        with login(known, pub, 'register', 'keyboard-interactive') as term:
+            term.wait('帳號: ')
+            term.send('reader')
+            term.wait('邀請碼或重設碼: ')
+            term.send(invitation)
+            term.wait('新密碼: ')
+            term.send(member_password)
+            term.wait('> ')
+        with login(known, pub) as term:
+            term.wait('password: ')
+            term.send(password)
+            term.wait('> ')
+            term.send('send reader')
+            term.wait('主旨: ')
+            term.send('Docker 站內信')
+            term.wait('句點。')
+            term.send('合成站內信內容')
+            term.send('.')
+            term.wait('已寄出站內信')
+            term.wait('> ')
+        with login(known, pub, 'reader') as term:
+            term.wait('password: ')
+            term.send(member_password)
+            term.wait('> ')
+            term.send('inbox')
+            term.wait('Docker 站內信')
+            term.wait('> ')
+            term.send('mail 1')
+            term.wait('合成站內信內容')
+            term.wait('> ')
+        assert 'Docker 持久化' in visit(web, '/boards/1')
+        docker('run','--rm','-T','athena','backup','/data/rehearsal.sqlite')
+        docker('run','--rm','-T','athena','-db','/data/rehearsal.sqlite','check')
+        print('Docker Compose: uid 10001, Big5/UTF-8 Telnet, Web, SSH, bootstrap, invitation, private mail, backup/check PASS', flush=True)
+
+        docker('down')
+        env['ATHENA_DEMO']='0'
+        docker('up','-d','--no-build')
+        web = ready()
+        assert key() == pub
+        assert 'Docker 持久化' in visit(web, '/boards/1')
+        assert docker('exec','-T','athena','id','-u') == '10001'
+        with login(known, pub) as term:
+            term.wait('password: ')
+            term.send(password)
+            term.wait('> ')
+            term.send('boards')
+            term.wait('站務公告')
+        with login(known, pub, 'reader') as term:
+            term.wait('password: ')
+            term.send(member_password)
+            term.wait('> ')
+            term.send('mail 1')
+            term.wait('合成站內信內容')
+            term.wait('> ')
+        docker('run','--rm','-T','athena','check')
+        docker('run','--rm','-T','athena','-db','/data/rehearsal.sqlite','check')
+        print('Container recreation: SQLite articles/accounts/mail, SSH identity and backup persisted PASS', flush=True)
+except BaseException:
+    with contextlib.suppress(Exception):
+        print(docker('logs','--no-color'))
+    raise
+finally:
+    docker('down','--volumes')
+    workspace.cleanup()

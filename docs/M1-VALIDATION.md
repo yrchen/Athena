@@ -8,3 +8,13 @@
 - Docker 29.8.2、ARM64：以獨立 Compose 專案、映像 `athena-go:m1-baseline-63c0991` 及合成資料通過空站、雙編碼 Telnet、Web、SSH 登入及發文、站務 bootstrap、backup/check；重建後資料與 SSH 主機金鑰保留。未更動展示容器。
 - 既有待修問題：#17（Telnet 可見性）、#18（ANSI 狀態）；未混入純搬移。
 - 未驗證：AMD64、真實舊站備份、人工終端畫面及部署。以上為本機基準，不代表新 SHA 的 CI。
+
+
+## R02–R06 — 重構後回歸
+
+- R02：編碼、80×24 排版與按鍵解析移入純邏輯套件，既有雙編碼、ANSI、全半形、翻頁測試維持。
+- R03–R04：SQLite migration 仍為 5；原交易及 SQL 可見性條件保留；通過舊版 migration／rollback、帳號、板務、站內信、舊站預檢匯入及備份還原測試。
+- R05：獨立 `cmd/athena`、app、Telnet／SSH／Web；Dockerfile、CI 及操作文件同步。Go package 無循環相依；領域與 transport 不匯入 SQLite 或 database/sql。
+- R06：可重現的 [Docker smoke](../athena-go/tests/docker_smoke.py) 使用隔離專案與合成資料，驗收兩種 Telnet 編碼、Web、OpenSSH、邀請註冊、發文、站內信及 backup/check；重建後文章、會員、信件與 SSH 主機金鑰保留。原生 ARM64 已通過。未執行 AMD64 容器、真實備份、人工畫面驗收或正式部署。
+- #17、#18 為既有問題，仍是獨立待修議題，未混入 M1 純重構。
+- 最終提交的本機與 GitLab CI 證據記錄於對應 issue／MR，避免將重構前或中間 SHA 的結果當成最終驗收。
