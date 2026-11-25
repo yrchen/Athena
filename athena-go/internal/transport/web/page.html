@@ -35,7 +35,8 @@ small { color:#c1cbd8 }
 <h1>{{.Title}}</h1>
 {{if .Article}}<article>{{if .Byline}}<small>{{.Byline}}</small>{{end}}<pre>{{range .Body}}{{if .URL}}<a href="{{.URL}}">{{end}}{{range .Spans}}{{if .Style}}<span style="{{.Style}}">{{.Text}}</span>{{else}}<span>{{.Text}}</span>{{end}}{{end}}{{if .URL}}</a>{{end}}{{end}}</pre></article>
 <section class="reactions" aria-label="推文"><h2>推文</h2><ul>{{range .Reactions}}<li><strong>{{.Kind}}</strong> {{.Author}} <small>{{.Time}}</small><p>{{.Body}}</p></li>{{else}}<li>目前沒有推文。</li>{{end}}</ul></section>
-{{else}}<ul>{{range .Links}}<li><a href="{{.URL}}">{{.Title}}</a></li>{{else}}<li>目前沒有項目。</li>{{end}}</ul>{{end}}
+{{else}}<ul>{{range .Links}}<li><a href="{{.URL}}">{{.Title}}</a></li>{{else}}<li>目前沒有項目。</li>{{end}}</ul>
+<nav aria-label="分頁">{{if .Previous}}<a rel="prev" href="{{.Previous}}">上一頁</a>{{end}}<span>第 {{.Number}} 頁</span>{{if .Next}}<a rel="next" href="{{.Next}}">下一頁</a>{{end}}</nav>{{end}}
 </main>
 </body>
 </html>

@@ -154,8 +154,13 @@ func (reader catalogReader) arguments(args ...any) []any {
 	return append(args, sql.Named("viewer", p.ID), sql.Named("generation", p.Generation), sql.Named("staff", p.Staff), sql.Named("system_admin", p.SystemAdmin))
 }
 
+const boardEntries = "SELECT id, title FROM boards WHERE " + readableBoard + " ORDER BY id"
+
 func (reader catalogReader) Boards(ctx context.Context) ([]article.Entry, error) {
-	return queryEntries(ctx, reader.db, "SELECT id, title FROM boards WHERE "+readableBoard+" ORDER BY id", reader.arguments()...)
+	return queryEntries(ctx, reader.db, boardEntries, reader.arguments()...)
+}
+func (reader catalogReader) BoardsPage(ctx context.Context, number int64) (board.Page, error) {
+	return reader.entriesPage(ctx, number, boardEntries)
 }
 
 func (reader catalogReader) Board(ctx context.Context, id int64) (article.Entry, error) {
@@ -168,13 +173,34 @@ func (reader catalogReader) Board(ctx context.Context, id int64) (article.Entry,
 	return entry, err
 }
 
-func (reader catalogReader) Articles(ctx context.Context, boardID int64) ([]article.Entry, error) {
-	return queryEntries(ctx, reader.db, `
+const articleEntries = `
 SELECT articles.id, articles.title
 FROM articles JOIN boards ON boards.id = articles.board_id
 LEFT JOIN legacy_articles ON legacy_articles.article_id = articles.id
-WHERE boards.id = ? AND `+readableArticle+`
-ORDER BY legacy_articles.position IS NULL, legacy_articles.position, articles.id`, reader.arguments(boardID)...)
+WHERE boards.id = ? AND ` + readableArticle + `
+ORDER BY legacy_articles.position IS NULL, legacy_articles.position, articles.id`
+
+func (reader catalogReader) Articles(ctx context.Context, boardID int64) ([]article.Entry, error) {
+	return queryEntries(ctx, reader.db, articleEntries, reader.arguments(boardID)...)
+}
+func (reader catalogReader) ArticlesPage(ctx context.Context, boardID, number int64) (board.Page, error) {
+	return reader.entriesPage(ctx, number, articleEntries, boardID)
+}
+func (reader catalogReader) entriesPage(ctx context.Context, number int64, query string, args ...any) (board.Page, error) {
+	offset, err := board.PageOffset(number)
+	if err != nil {
+		return board.Page{}, err
+	}
+	args = append(reader.arguments(args...), sql.Named("page_limit", board.PageSize+1), sql.Named("page_offset", offset))
+	entries, err := queryEntries(ctx, reader.db, query+" LIMIT :page_limit OFFSET :page_offset", args...)
+	if err != nil {
+		return board.Page{}, err
+	}
+	page := board.Page{Entries: entries, HasNext: len(entries) > board.PageSize}
+	if page.HasNext {
+		page.Entries = entries[:board.PageSize]
+	}
+	return page, nil
 }
 
 func (reader catalogReader) Article(ctx context.Context, id int64) (article.Article, error) {

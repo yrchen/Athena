@@ -1,6 +1,7 @@
 package app
 
 import (
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -155,5 +156,85 @@ func TestWebArticlePresentation(t *testing.T) {
 	}
 	if strings.Index(body, "</pre>") > strings.Index(body, "合成留言") {
 		t.Error("reaction rendered in original text")
+	}
+}
+
+func TestWebBoundedPagination(t *testing.T) {
+	ctx := t.Context()
+	c, err := openStation(ctx, "", nil, t.Logf)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	op, err := c.Bootstrap(ctx, "operator", "synthetic administrator password")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := 1; i <= 21; i++ {
+		if _, err := c.CreateBoard(ctx, op, fmt.Sprintf("合成看板%02d", i), true); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for i := 1; i <= 41; i++ {
+		if _, err := c.Post(ctx, op, 1, 0, fmt.Sprintf("合成文章%02d", i), "合成內文"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	reader := c.GuestReader()
+	for n := int64(1); n <= 3; n++ {
+		page, err := reader.ArticlesPage(ctx, 1, n)
+		if err != nil {
+			t.Fatal(err)
+		}
+		wantCount := 20
+		if n == 3 {
+			wantCount = 1
+		}
+		if len(page.Entries) != wantCount || page.HasNext != (n < 3) {
+			t.Fatalf("page %d: %+v", n, page)
+		}
+		for i, entry := range page.Entries {
+			if entry.ID != (n-1)*20+int64(i)+1 {
+				t.Fatalf("page %d out of order: %+v", n, entry)
+			}
+		}
+	}
+	handler := web.Handler(reader)
+	for _, tc := range []struct {
+		path               string
+		code               int
+		contains, excludes []string
+	}{
+		{"/", 200, []string{"合成看板01", "合成看板20", `href="/?page=2"`}, []string{"合成看板21", "上一頁"}},
+		{"/?page=2", 200, []string{"合成看板21", "上一頁"}, []string{"合成看板20", "下一頁"}},
+		{"/?page=3", 404, nil, nil},
+		{"/boards/1?page=2", 200, []string{"合成文章21", "合成文章40", "上一頁", "下一頁"}, []string{"合成文章20", "合成文章41"}},
+		{"/boards/1?page=3", 200, []string{"合成文章41", `href="/articles/41"`}, []string{"下一頁", "合成文章40"}},
+		{"/boards/1?page=4", 404, nil, nil},
+		{"/boards/2", 200, []string{"目前沒有項目"}, []string{"下一頁", "上一頁"}},
+		{"/articles/41", 200, []string{"合成文章41"}, nil},
+		{"/?page=0", 400, nil, nil},
+		{"/?page=abc", 400, nil, nil},
+		{"/?page=9223372036854775807", 400, nil, nil},
+		{"/?page=2&page=3", 400, nil, nil},
+	} {
+		t.Run(tc.path, func(t *testing.T) {
+			w := httptest.NewRecorder()
+			handler.ServeHTTP(w, httptest.NewRequest(http.MethodGet, tc.path, nil))
+			if w.Code != tc.code {
+				t.Errorf("HTTP %d want %d", w.Code, tc.code)
+			}
+			body := w.Body.String()
+			for _, want := range tc.contains {
+				if !strings.Contains(body, want) {
+					t.Errorf("missing %q", want)
+				}
+			}
+			for _, bad := range tc.excludes {
+				if strings.Contains(body, bad) {
+					t.Errorf("unexpected %q", bad)
+				}
+			}
+		})
 	}
 }
