@@ -9,6 +9,7 @@ import (
 	"athena-go/internal/archive"
 	"athena-go/internal/article"
 	"athena-go/internal/board"
+	"athena-go/internal/communication"
 	"athena-go/internal/identity"
 	"athena-go/internal/reading"
 	"athena-go/internal/transport"
@@ -34,6 +35,8 @@ func parseWritingForm(w http.ResponseWriter, r *http.Request) bool {
 }
 func writingError(w http.ResponseWriter, r *http.Request, err error) {
 	switch {
+	case errors.Is(err, communication.ErrQueueFull):
+		http.Error(w, err.Error(), http.StatusConflict)
 	case errors.Is(err, archive.ErrNotEmpty), errors.Is(err, article.ErrInvalidText), errors.Is(err, reading.ErrInvalidProgress):
 		http.Error(w, err.Error(), http.StatusBadRequest)
 	case errors.Is(err, identity.ErrDenied), errors.Is(err, identity.ErrSessionExpired):

@@ -11,6 +11,8 @@ import (
 	"athena-go/internal/presence"
 )
 
+var ErrQueueFull = errors.New("即時訊息佇列已滿")
+
 type Message struct{ From, Text, Kind string }
 type Messenger interface {
 	Waterball(context.Context, identity.Principal, string, string) error
@@ -26,9 +28,7 @@ type memberKey struct {
 	epoch          uint64
 }
 
-func (s *Service) key(p identity.Principal) memberKey {
-	return memberKey{p.ID, p.Generation, s.tracker.Epoch(p, time.Now())}
-}
+func key(p presence.OnlinePeriod) memberKey { return memberKey{p.ID, p.Generation, p.Epoch} }
 
 type Service struct {
 	mu      sync.Mutex
@@ -42,17 +42,21 @@ type Service struct {
 func New(tracker *presence.Tracker, check func(context.Context, identity.Principal) error) *Service {
 	return &Service{tracker: tracker, check: check, pending: make(map[memberKey][]Message), room: make(map[memberKey]bool), muted: make(map[int64]bool)}
 }
-func (s *Service) online(ctx context.Context, p identity.Principal) (map[string]identity.Principal, error) {
+func (s *Service) online(ctx context.Context, p identity.Principal) (map[string]presence.OnlinePeriod, error) {
 	if err := s.check(ctx, p); err != nil {
 		return nil, err
 	}
-	members := map[string]identity.Principal{}
-	for _, m := range s.tracker.Online(time.Now()) {
-		if s.check(ctx, m) == nil {
-			members[m.Name] = m
+	members := map[string]presence.OnlinePeriod{}
+	for _, m := range s.tracker.Periods(time.Now()) {
+		if err := s.check(ctx, m.Principal); err != nil {
+			if errors.Is(err, identity.ErrSessionExpired) {
+				continue
+			}
+			return nil, err
 		}
+		members[m.Name] = m
 	}
-	if current, ok := members[p.Name]; !ok || s.key(current) != s.key(p) {
+	if current, ok := members[p.Name]; !ok || current.ID != p.ID || current.Generation != p.Generation {
 		return nil, identity.ErrUnavailable
 	}
 	return members, nil
@@ -61,6 +65,7 @@ func (s *Service) Waterball(ctx context.Context, p identity.Principal, to, text 
 	return s.send(ctx, p, to, text, "waterball")
 }
 func (s *Service) send(ctx context.Context, p identity.Principal, to, text, kind string) error {
+	text = article.PlainText(text)
 	if !article.ValidTitle(text) {
 		return article.ErrInvalidText
 	}
@@ -78,17 +83,17 @@ func (s *Service) send(ctx context.Context, p identity.Principal, to, text, kind
 	if !ok {
 		return identity.ErrUnavailable
 	}
-	k := s.key(recipient)
+	k := key(recipient)
 	if len(s.pending[k]) >= 100 {
-		return errors.New("即時訊息佇列已滿")
+		return ErrQueueFull
 	}
-	s.pending[k] = append(s.pending[k], Message{From: p.Name, Text: article.PlainText(text), Kind: kind})
+	s.pending[k] = append(s.pending[k], Message{From: p.Name, Text: text, Kind: kind})
 	return nil
 }
-func (s *Service) prune(members map[string]identity.Principal) {
+func (s *Service) prune(members map[string]presence.OnlinePeriod) {
 	active := map[memberKey]bool{}
 	for _, p := range members {
-		active[s.key(p)] = true
+		active[key(p)] = true
 	}
 	for k := range s.pending {
 		if !active[k] {
@@ -109,8 +114,8 @@ func (s *Service) Receive(ctx context.Context, p identity.Principal) ([]Message,
 		return nil, err
 	}
 	s.prune(members)
-	messages := s.pending[s.key(p)]
-	delete(s.pending, s.key(p))
+	messages := s.pending[key(members[p.Name])]
+	delete(s.pending, key(members[p.Name]))
 	return messages, nil
 }
 
@@ -127,13 +132,14 @@ func (s *Service) JoinRoom(ctx context.Context, p identity.Principal, join bool)
 	}
 	s.prune(members)
 	if join {
-		s.room[s.key(p)] = true
+		s.room[key(members[p.Name])] = true
 	} else {
-		delete(s.room, s.key(p))
+		delete(s.room, key(members[p.Name]))
 	}
 	return nil
 }
 func (s *Service) Chat(ctx context.Context, p identity.Principal, text string) error {
+	text = article.PlainText(text)
 	if !article.ValidTitle(text) {
 		return article.ErrInvalidText
 	}
@@ -144,16 +150,16 @@ func (s *Service) Chat(ctx context.Context, p identity.Principal, text string) e
 		return err
 	}
 	s.prune(members)
-	if !s.room[s.key(p)] || s.muted[p.ID] {
+	if !s.room[key(members[p.Name])] || s.muted[p.ID] {
 		return identity.ErrDenied
 	}
 	for k := range s.room {
 		if len(s.pending[k]) >= 100 {
-			return errors.New("即時訊息佇列已滿")
+			return ErrQueueFull
 		}
 	}
 	for k := range s.room {
-		s.pending[k] = append(s.pending[k], Message{From: p.Name, Text: article.PlainText(text), Kind: "chat"})
+		s.pending[k] = append(s.pending[k], Message{From: p.Name, Text: text, Kind: "chat"})
 	}
 	return nil
 }

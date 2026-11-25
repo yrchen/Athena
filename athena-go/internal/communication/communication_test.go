@@ -2,6 +2,7 @@ package communication
 
 import (
 	"context"
+	"errors"
 	"testing"
 	"time"
 
@@ -115,5 +116,55 @@ func TestNewOnlinePeriod(t *testing.T) {
 	}
 	if got, err := service.Receive(ctx, bob); err != nil || len(got) != 0 {
 		t.Fatalf("former room membership: %v %v", got, err)
+	}
+}
+
+func TestTemporarySessionLookupFailure(t *testing.T) {
+	ctx := t.Context()
+	tracker := presence.New()
+	alice := identity.Principal{ID: 1, Name: "alice"}
+	bob := identity.Principal{ID: 2, Name: "bob"}
+	for _, p := range []identity.Principal{alice, bob} {
+		defer tracker.Open(p, time.Now().Add(time.Hour))()
+	}
+	unavailable := errors.New("temporary unavailable")
+	fail := false
+	service := New(tracker, func(_ context.Context, p identity.Principal) error {
+		if fail && p.ID == bob.ID {
+			return unavailable
+		}
+		return nil
+	})
+	if err := service.Waterball(ctx, alice, "bob", "synthetic queued"); err != nil {
+		t.Fatal(err)
+	}
+	fail = true
+	if _, err := service.Receive(ctx, alice); !errors.Is(err, unavailable) {
+		t.Fatalf("lookup error %v", err)
+	}
+	fail = false
+	if got, err := service.Receive(ctx, bob); err != nil || len(got) != 1 || got[0].Text != "synthetic queued" {
+		t.Fatalf("preserved: %v %v", got, err)
+	}
+}
+func TestQueueCapacity(t *testing.T) {
+	ctx := t.Context()
+	tracker := presence.New()
+	alice := identity.Principal{ID: 1, Name: "alice"}
+	bob := identity.Principal{ID: 2, Name: "bob"}
+	for _, p := range []identity.Principal{alice, bob} {
+		defer tracker.Open(p, time.Now().Add(time.Hour))()
+	}
+	service := New(tracker, func(context.Context, identity.Principal) error { return nil })
+	for i := 0; i < 100; i++ {
+		if err := service.Waterball(ctx, alice, "bob", "synthetic"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := service.Waterball(ctx, alice, "bob", "extra"); !errors.Is(err, ErrQueueFull) {
+		t.Fatalf("capacity: %v", err)
+	}
+	if got, err := service.Receive(ctx, bob); err != nil || len(got) != 100 {
+		t.Fatalf("queued: %d %v", len(got), err)
 	}
 }

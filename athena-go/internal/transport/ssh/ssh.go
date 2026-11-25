@@ -265,7 +265,7 @@ func runConsole(ctx context.Context, conn io.ReadWriter, c Backend, p identity.P
 
 func commandError(err error) string {
 	switch {
-	case errors.Is(err, identity.ErrDenied), errors.Is(err, identity.ErrUnavailable), errors.Is(err, errInputLarge), errors.Is(err, contentpkg.ErrInvalidText), errors.Is(err, reading.ErrInvalidProgress), errors.Is(err, archive.ErrNotEmpty):
+	case errors.Is(err, communication.ErrQueueFull), errors.Is(err, identity.ErrDenied), errors.Is(err, identity.ErrUnavailable), errors.Is(err, errInputLarge), errors.Is(err, contentpkg.ErrInvalidText), errors.Is(err, reading.ErrInvalidProgress), errors.Is(err, archive.ErrNotEmpty):
 		return err.Error()
 	default:
 		return "操作失敗"
