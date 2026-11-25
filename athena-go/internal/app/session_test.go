@@ -116,6 +116,10 @@ func TestGuestReadsBig5Article(t *testing.T) {
 			requireText(exchange("\r", "Q 離站"), "歡迎來到雅典娜")
 			requireText(exchange("\x1b[D", "搜尋頁 1"), "雅典娜的第一篇公告")
 			exchange("\x1b[D", "C 分類")
+			exchange("s", "欄位：")
+			exchange("5\r", "關鍵字：")
+			invalid := exchange("2026-02-31\r", "C 分類")
+			requireText(invalid[strings.LastIndex(invalid, "\x1b[2J"):], "搜尋條件不合法")
 
 			// Normal NAWS size negotiation followed by a navigation key.
 			narrow := "\xff\xfa\x1f\x00\x32\x00\x0e\xff\xf0"

@@ -26,6 +26,7 @@ type session struct {
 	searchResults    []contentpkg.Entry
 	searchIndex      int
 	searchNumber     int64
+	searchMessage    string
 	searchNext       bool
 	searchBoard      *contentpkg.Entry
 	searchArticle    bool
@@ -74,6 +75,7 @@ func Run(ctx context.Context, reader board.Reader, write func(string) error, rea
 		if pressed == termutil.KeyQuit {
 			return nil
 		}
+		s.searchMessage = ""
 		if err := s.navigate(ctx, pressed); err != nil {
 			return err
 		}
@@ -101,7 +103,7 @@ func (s *session) screen() string {
 	screen.WriteString(clearScreen)
 	switch s.level {
 	case 0:
-		screen.WriteString("\x1b[1;36m雅典娜 BBS／" + s.heading + termutil.ResetStyle + "\n\n")
+		screen.WriteString("\x1b[1;36m雅典娜 BBS／" + s.heading + termutil.ResetStyle + "\n" + s.searchMessage + "\n")
 		s.writeList(&screen, s.boardIndex, s.boards)
 		screen.WriteString("　S 搜尋 C 分類")
 	case 3:
@@ -116,8 +118,9 @@ func (s *session) screen() string {
 		}
 		s.writeList(&screen, s.categoryIndex, s.listTitles(entries, "分類"))
 	case 4:
-		screen.WriteString("雅典娜 BBS／搜尋結果\n\n")
+		screen.WriteString("雅典娜 BBS／搜尋結果\n" + s.searchMessage + "\n")
 		s.writeList(&screen, s.searchIndex, s.searchResults)
+		screen.WriteString("\nS 搜尋")
 		if s.searchNumber > 1 {
 			screen.WriteString(" P 上頁")
 		}
@@ -157,7 +160,9 @@ func (s *session) writeList(screen *strings.Builder, selected int, entries []con
 		}
 		screen.WriteString(prefix + termutil.ClipTitle(entries[i].Title, s.columns()-2) + termutil.ResetStyle + "\n")
 	}
-	if s.columns() < 60 {
+	if s.level == 4 {
+		screen.WriteString("↑↓ Enter ← " + s.quitLabel)
+	} else if s.columns() < 60 {
 		screen.WriteString("\n↑↓ Enter ← " + s.quitLabel)
 	} else {
 		screen.WriteString("\n上下鍵選擇　Enter 開啟　左鍵返回　" + s.quitLabel)

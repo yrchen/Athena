@@ -26,6 +26,10 @@ func (s *session) startSearch(ctx context.Context) error {
 		return err
 	}
 	choice, err := s.readSearchLine()
+	if errors.Is(err, board.ErrInvalidSearch) {
+		s.searchMessage = "搜尋條件不合法。"
+		return nil
+	}
 	if err != nil {
 		return err
 	}
@@ -38,12 +42,17 @@ func (s *session) startSearch(ctx context.Context) error {
 		return err
 	}
 	query, err := s.readSearchLine()
+	if errors.Is(err, board.ErrInvalidSearch) {
+		s.searchMessage = "搜尋條件不合法。"
+		return nil
+	}
 	if err != nil {
 		return err
 	}
 	search, err := (board.Search{Field: field, Query: query}).Validate()
 	if errors.Is(err, board.ErrInvalidSearch) {
-		return s.write("搜尋條件不合法。\n")
+		s.searchMessage = "搜尋條件不合法。"
+		return nil
 	}
 	if err != nil {
 		return err
@@ -109,6 +118,7 @@ func (s *session) navigateSearch(ctx context.Context, key termutil.Key) error {
 func (s *session) readSearchLine() (string, error) {
 	var text []rune
 	var pending []byte
+	excess := 0
 	for {
 		b, err := s.readByte()
 		if err != nil {
@@ -116,6 +126,12 @@ func (s *session) readSearchLine() (string, error) {
 		}
 		switch b {
 		case '\n':
+			if excess > 0 {
+				if err := s.write("\n"); err != nil {
+					return "", err
+				}
+				return "", board.ErrInvalidSearch
+			}
 			if len(pending) > 0 {
 				return "", s.write("\n")
 			}
@@ -127,6 +143,10 @@ func (s *session) readSearchLine() (string, error) {
 				pending = nil
 				continue
 			}
+			if excess > 0 {
+				excess--
+				continue
+			}
 			if len(text) > 0 {
 				width := termutil.RuneColumns(text[len(text)-1])
 				text = text[:len(text)-1]
@@ -136,7 +156,7 @@ func (s *session) readSearchLine() (string, error) {
 			}
 			continue
 		}
-		if b < 32 || len(text) >= 120 {
+		if b < 32 {
 			continue
 		}
 		pending = append(pending, b)
@@ -164,7 +184,11 @@ func (s *session) readSearchLine() (string, error) {
 		}
 		pending = nil
 		for _, r := range value {
-			if unicode.IsPrint(r) && len(text) < 120 {
+			if unicode.IsPrint(r) {
+				if len(text) >= 120 {
+					excess++
+					continue
+				}
 				text = append(text, r)
 				if err := s.write(fmt.Sprintf("%c", r)); err != nil {
 					return "", err
