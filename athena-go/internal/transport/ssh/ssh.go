@@ -30,6 +30,8 @@ import (
 type Backend interface {
 	archive.Manager
 	identity.Accounts
+	Open(identity.Principal, time.Time) func()
+	OnlineMembers(context.Context, identity.Principal) ([]string, error)
 	MemberReader(identity.Principal) board.Reader
 	board.Manager
 	contentpkg.Writer
@@ -84,6 +86,11 @@ func Serve(ctx context.Context, conn net.Conn, config *ssh.ServerConfig, c Backe
 	staff, _ := strconv.ParseBool(identityValues["staff"])
 	systemAdmin, _ := strconv.ParseBool(identityValues["system_admin"])
 	p := identity.Principal{ID: id, Generation: generation, Name: identityValues["name"], Staff: staff, SystemAdmin: systemAdmin}
+	if c.CheckSession(ctx, p) != nil {
+		return
+	}
+	closePresence := c.Open(p, time.Now().Add(30*time.Minute))
+	defer closePresence()
 	active := false
 	for channel := range channels {
 		if channel.ChannelType() != "session" || active {
@@ -265,8 +272,14 @@ func commandError(err error) string {
 func consoleCommand(ctx context.Context, c Backend, p identity.Principal, term *console, args []string) error {
 	reader := c.MemberReader(p)
 	switch {
+	case len(args) == 1 && args[0] == "online":
+		names, err := c.OnlineMembers(ctx, p)
+		if err != nil {
+			return err
+		}
+		return term.print("在線會員：" + strings.Join(names, "、") + "\n")
 	case len(args) == 1 && args[0] == "help":
-		return term.print("browse 選單｜boards 看板｜list 看板編號｜read 文章編號｜quit 離站\ninvite 邀請｜reset-code 帳號\npost 看板編號｜reply 文章編號｜push／boo／comment 文章編號｜reactions 文章編號｜hide／restore／delete／undelete／audit 文章編號\nmkboard public／members｜moderator／unmoderator 看板編號 帳號\nstaff 帳號 on／off\ninbox 收件匣｜mail 信件編號｜send 帳號\nfavorites｜favorite 看板編號 on/off｜collections｜collect 文章編號 on/off\nreading 文章編號｜markread 文章編號 on/off｜progress 文章編號 0-100\narchive 看板編號 分類編號(0根目錄)｜archive-mkdir 看板編號 上層編號｜archive-rename 看板編號 分類編號｜archive-rmdir 看板編號 分類編號｜archive-add/archive-detach 看板編號 分類編號 文章編號\n")
+		return term.print("browse 選單｜boards 看板｜list 看板編號｜read 文章編號｜quit 離站｜online 在線會員\ninvite 邀請｜reset-code 帳號\npost 看板編號｜reply 文章編號｜push／boo／comment 文章編號｜reactions 文章編號｜hide／restore／delete／undelete／audit 文章編號\nmkboard public／members｜moderator／unmoderator 看板編號 帳號\nstaff 帳號 on／off\ninbox 收件匣｜mail 信件編號｜send 帳號\nfavorites｜favorite 看板編號 on/off｜collections｜collect 文章編號 on/off\nreading 文章編號｜markread 文章編號 on/off｜progress 文章編號 0-100\narchive 看板編號 分類編號(0根目錄)｜archive-mkdir 看板編號 上層編號｜archive-rename 看板編號 分類編號｜archive-rmdir 看板編號 分類編號｜archive-add/archive-detach 看板編號 分類編號 文章編號\n")
 	case len(args) == 1 && args[0] == "browse":
 		readByte := func() (byte, error) {
 			for {

@@ -28,6 +28,8 @@ type MemberBackend interface {
 	board.Catalog
 	Authenticate(context.Context, string, string) (identity.Principal, error)
 	CheckSession(context.Context, identity.Principal) error
+	Open(identity.Principal, time.Time) func()
+	OnlineMembers(context.Context, identity.Principal) ([]string, error)
 }
 
 type memberContextKey struct{}
@@ -41,11 +43,13 @@ type memberContext struct {
 type loginSession struct {
 	principal identity.Principal
 	expires   time.Time
+	close     func()
 }
 
 type sessions struct {
 	mu      sync.Mutex
 	entries map[string]loginSession
+	open    func(identity.Principal, time.Time) func()
 }
 
 const cookieName = "athena_session"
@@ -62,13 +66,20 @@ func (s *sessions) create(p identity.Principal, now time.Time) (string, bool) {
 	defer s.mu.Unlock()
 	for key, entry := range s.entries {
 		if !now.Before(entry.expires) {
+			if entry.close != nil {
+				entry.close()
+			}
 			delete(s.entries, key)
 		}
 	}
 	if len(s.entries) >= maxSessions {
 		return "", false
 	}
-	s.entries[token] = loginSession{principal: p, expires: now.Add(sessionLifetime)}
+	entry := loginSession{principal: p, expires: now.Add(sessionLifetime)}
+	if s.open != nil {
+		entry.close = s.open(p, entry.expires)
+	}
+	s.entries[token] = entry
 	return token, true
 }
 func (s *sessions) get(token string, now time.Time) (loginSession, bool) {
@@ -76,12 +87,22 @@ func (s *sessions) get(token string, now time.Time) (loginSession, bool) {
 	defer s.mu.Unlock()
 	entry, ok := s.entries[token]
 	if ok && !now.Before(entry.expires) {
+		if entry.close != nil {
+			entry.close()
+		}
 		delete(s.entries, token)
 		return loginSession{}, false
 	}
 	return entry, ok
 }
-func (s *sessions) remove(token string) { s.mu.Lock(); defer s.mu.Unlock(); delete(s.entries, token) }
+func (s *sessions) remove(token string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if entry, ok := s.entries[token]; ok && entry.close != nil {
+		entry.close()
+	}
+	delete(s.entries, token)
+}
 func memberCookie(token string, secure bool, maxAge int) *http.Cookie {
 	return &http.Cookie{Name: cookieName, Value: token, Path: "/", HttpOnly: true, Secure: secure, SameSite: http.SameSiteStrictMode, MaxAge: maxAge}
 }
@@ -90,7 +111,7 @@ func memberCookie(token string, secure bool, maxAge int) *http.Cookie {
 // Sessions are process-local, expire after twelve hours and are checked against
 // the shared account generation on every request.
 func MemberHandler(backend MemberBackend, secure bool) http.Handler {
-	store := &sessions{entries: make(map[string]loginSession)}
+	store := &sessions{entries: make(map[string]loginSession), open: backend.Open}
 	routes := http.NewServeMux()
 	routes.Handle("/", Handler(backend.GuestReader()))
 	routes.HandleFunc("GET /login", func(w http.ResponseWriter, r *http.Request) {
@@ -125,6 +146,14 @@ func MemberHandler(backend MemberBackend, secure bool) http.Handler {
 		http.SetCookie(w, memberCookie("", secure, -1))
 		http.Redirect(w, r, "/", http.StatusSeeOther)
 	})
+	routes.HandleFunc("GET /online", memberOnly(func(w http.ResponseWriter, r *http.Request, p identity.Principal) {
+		names, err := backend.OnlineMembers(r.Context(), p)
+		if err != nil {
+			writingError(w, r, err)
+			return
+		}
+		showPage(w, r, webPage{Title: "在線會員", Online: true, OnlineNames: names})
+	}))
 	registerWriting(routes, backend)
 	registerReading(routes, backend)
 	registerManagement(routes, backend)

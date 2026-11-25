@@ -4,6 +4,7 @@ import (
 	"context"
 	"io"
 	"io/fs"
+	"time"
 
 	"athena-go/internal/administration"
 	"athena-go/internal/archive"
@@ -12,6 +13,7 @@ import (
 	"athena-go/internal/identity"
 	"athena-go/internal/legacy"
 	"athena-go/internal/mail"
+	"athena-go/internal/presence"
 	"athena-go/internal/reading"
 	"athena-go/internal/storage/sqlite"
 )
@@ -37,6 +39,7 @@ type station struct {
 	legacy.Importer
 	legacy.MemberImporter
 	legacy.PrivateImporter
+	*presence.Tracker
 	io.Closer
 }
 
@@ -57,6 +60,20 @@ func openStation(ctx context.Context, file string, demo fs.FS, report func(strin
 		Importer:          store,
 		MemberImporter:    store,
 		PrivateImporter:   store,
+		Tracker:           presence.New(),
 		Closer:            store,
 	}, nil
+}
+
+func (s *station) OnlineMembers(ctx context.Context, viewer identity.Principal) ([]string, error) {
+	if err := s.CheckSession(ctx, viewer); err != nil {
+		return nil, err
+	}
+	var names []string
+	for _, p := range s.Tracker.Online(time.Now()) {
+		if s.CheckSession(ctx, p) == nil {
+			names = append(names, p.Name)
+		}
+	}
+	return names, nil
 }
