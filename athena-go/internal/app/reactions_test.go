@@ -1,13 +1,16 @@
 package app
 
 import (
-	"athena-go/internal/article"
+	"path/filepath"
 	"testing"
+
+	"athena-go/internal/article"
 )
 
 func TestArticleReactionsPreserveOriginal(t *testing.T) {
 	ctx := t.Context()
-	c, err := openStation(ctx, "", nil, t.Logf)
+	path := filepath.Join(t.TempDir(), "athena.sqlite")
+	c, err := openStation(ctx, path, nil, t.Logf)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -42,6 +45,14 @@ func TestArticleReactionsPreserveOriginal(t *testing.T) {
 	if err != nil || child.ID != reply || child.ReplyTo == nil || *child.ReplyTo != id {
 		t.Fatalf("回覆：%+v %v", child, err)
 	}
+	if err := c.Close(); err != nil {
+		t.Fatal(err)
+	}
+	c, err = openStation(ctx, path, nil, t.Logf)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
 	reactions, err := c.GuestReader().Reactions(ctx, id)
 	if err != nil || len(reactions) != 3 {
 		t.Fatalf("推文：%+v %v", reactions, err)
