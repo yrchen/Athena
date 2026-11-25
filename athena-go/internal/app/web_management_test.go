@@ -2,6 +2,7 @@ package app
 
 import (
 	"io"
+	"net/http"
 	"net/http/cookiejar"
 	"net/http/httptest"
 	"net/url"
@@ -31,6 +32,7 @@ func TestWebBoardManagement(t *testing.T) {
 		t.Fatal(err)
 	}
 	client.Jar = jar
+	guestClient := &http.Client{Transport: client.Transport}
 	post := func(path string, form url.Values, want string) {
 		t.Helper()
 		response, err := client.PostForm(server.URL+path, form)
@@ -75,6 +77,16 @@ func TestWebBoardManagement(t *testing.T) {
 		if err != nil || (len(entries) > 0) != tc.available {
 			t.Fatalf("guest list after %s: %+v %v", tc.action, entries, err)
 		}
+		response, err := guestClient.Get(server.URL + "/boards/1")
+		if err != nil {
+			t.Fatal(err)
+		}
+		body, err := io.ReadAll(response.Body)
+		response.Body.Close()
+		if err != nil || response.StatusCode != 200 || !strings.Contains(string(body), "合成新版看板") || strings.Contains(string(body), "合成主文") != tc.available {
+			t.Fatalf("public web list after %s: HTTP %d %v", tc.action, response.StatusCode, err)
+		}
+
 	}
 	audit := read("/articles/1/audit", "合成復原")
 	if !strings.Contains(audit, "復原刪除") || !strings.Contains(audit, " UTC") {
