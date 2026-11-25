@@ -100,7 +100,7 @@ func TestWebMemberAccountLifecycle(t *testing.T) {
 		}
 		defer response.Body.Close()
 		body, err := io.ReadAll(response.Body)
-		if err != nil || response.StatusCode != 200 || !strings.Contains(string(body), expected) {
+		if err != nil || response.StatusCode != 200 || !strings.Contains(string(body), "<h1>"+expected+"</h1>") {
 			t.Fatalf("home status %d, expected %q, error %v", response.StatusCode, expected, err)
 		}
 	}
@@ -125,6 +125,11 @@ func TestWebMemberAccountLifecycle(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := c.Redeem(ctx, true, "reader", "synthetic changed password", code, now); err != nil {
+		t.Fatal(err)
+	}
+	readHome("公開看板")
+	login("synthetic changed password")
+	if err := c.SetStaff(ctx, op, "reader", true); err != nil {
 		t.Fatal(err)
 	}
 	readHome("公開看板")

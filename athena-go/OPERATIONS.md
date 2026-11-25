@@ -33,4 +33,4 @@ docker compose run --rm athena -db /data/new.sqlite check
 
 ## Web 會員連線
 
-公開 HTTP 預設不接受會員登入。正式站啟用會員功能時使用 `-web-tls-cert` 與 `-web-tls-key` 指定有效 TLS 憑證及私鑰，並以 HTTPS 連線；憑證與私鑰應由維運者管理、不得提交至版本庫。`-web-local-http`／`ATHENA_WEB_LOCAL_HTTP=1` 僅供隔離合成資料測試。工作階段僅存在程序記憶體，服務重啟後需重新登入。
+公開 HTTP 預設不接受會員登入。正式站啟用會員功能時使用 `-web-tls-cert` 與 `-web-tls-key` 指定有效 TLS 憑證及私鑰，並以 HTTPS 連線；憑證與私鑰應由維運者管理、不得提交至版本庫。`-web-local-http`／`ATHENA_WEB_LOCAL_HTTP=1` 僅供隔離合成資料測試。工作階段僅存在程序記憶體，服務重啟後需重新登入。正式站依 [重構規劃](../docs/REFACTORING.md) 使用 HTTPS 反向代理；代理端也以 HTTPS 連至 Athena 的 TLS 監聽位址，驗證上游憑證及主機名稱，保留外部 Host 供瀏覽器同來源檢查。後端監聽限制於代理可達的私有網路，不使用本機 HTTP 測試模式。
