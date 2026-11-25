@@ -9,6 +9,7 @@ import (
 	"athena-go/internal/archive"
 	"athena-go/internal/article"
 	"athena-go/internal/board"
+	"athena-go/internal/communication"
 	"athena-go/internal/identity"
 	"athena-go/internal/legacy"
 	"athena-go/internal/mail"
@@ -39,6 +40,7 @@ type station struct {
 	legacy.MemberImporter
 	legacy.PrivateImporter
 	*presence.Tracker
+	communication.Messenger
 	io.Closer
 }
 
@@ -47,8 +49,10 @@ func openStation(ctx context.Context, file string, demo fs.FS, report func(strin
 	if err != nil {
 		return nil, err
 	}
+	tracker := presence.New()
+	accounts := identity.New(store)
 	return &station{
-		accountOperations: identity.New(store),
+		accountOperations: accounts,
 		Catalog:           store,
 		Manager:           board.New(store),
 		Writer:            article.New(store),
@@ -59,7 +63,8 @@ func openStation(ctx context.Context, file string, demo fs.FS, report func(strin
 		Importer:          store,
 		MemberImporter:    store,
 		PrivateImporter:   store,
-		Tracker:           presence.New(),
+		Tracker:           tracker,
+		Messenger:         communication.New(tracker, accounts.CheckSession),
 		Closer:            store,
 	}, nil
 }

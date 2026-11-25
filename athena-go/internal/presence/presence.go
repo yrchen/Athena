@@ -12,6 +12,7 @@ import (
 type session struct {
 	principal identity.Principal
 	expires   time.Time
+	epoch     uint64
 }
 
 // Tracker keeps process-local authenticated session lifetimes.
@@ -27,7 +28,15 @@ func (t *Tracker) Open(p identity.Principal, expires time.Time) func() {
 	t.mu.Lock()
 	t.next++
 	id := t.next
-	t.sessions[id] = session{p, expires}
+	epoch := id
+	now := time.Now()
+	for _, s := range t.sessions {
+		if s.principal.ID == p.ID && s.principal.Generation == p.Generation && now.Before(s.expires) {
+			epoch = s.epoch
+			break
+		}
+	}
+	t.sessions[id] = session{p, expires, epoch}
 	t.mu.Unlock()
 	return func() { t.mu.Lock(); defer t.mu.Unlock(); delete(t.sessions, id) }
 }
@@ -65,4 +74,16 @@ func (t *Tracker) OnlineMembers(ctx context.Context, viewer identity.Principal, 
 		}
 	}
 	return names, nil
+}
+
+// Epoch identifies a continuous online period, across multiple connections.
+func (t *Tracker) Epoch(p identity.Principal, now time.Time) uint64 {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	for _, s := range t.sessions {
+		if s.principal.ID == p.ID && s.principal.Generation == p.Generation && now.Before(s.expires) {
+			return s.epoch
+		}
+	}
+	return 0
 }

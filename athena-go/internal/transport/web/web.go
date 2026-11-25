@@ -11,6 +11,7 @@ import (
 
 	contentpkg "athena-go/internal/article"
 	"athena-go/internal/board"
+	"athena-go/internal/communication"
 	"athena-go/internal/reading"
 	"athena-go/internal/transport"
 )
@@ -26,6 +27,8 @@ type webLink struct {
 }
 
 type webPage struct {
+	Communication                                                                          bool
+	Messages                                                                               []communication.Message
 	Online                                                                                 bool
 	OnlineNames                                                                            []string
 	Archive                                                                                bool
