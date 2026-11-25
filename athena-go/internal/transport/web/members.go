@@ -40,12 +40,15 @@ type memberContext struct {
 	reader     board.Reader
 	library    reading.Library
 	moderation administration.Moderation
+	terminal   *browserTerminal
+	secure     bool
 }
 
 type loginSession struct {
 	principal identity.Principal
 	expires   time.Time
 	close     func()
+	terminal  *browserTerminal
 }
 
 type sessions struct {
@@ -77,7 +80,7 @@ func (s *sessions) create(p identity.Principal, now time.Time) (string, bool) {
 	if len(s.entries) >= maxSessions {
 		return "", false
 	}
-	entry := loginSession{principal: p, expires: now.Add(sessionLifetime)}
+	entry := loginSession{principal: p, expires: now.Add(sessionLifetime), terminal: &browserTerminal{}}
 	if s.open != nil {
 		entry.close = s.open(p, entry.expires)
 	}
@@ -156,6 +159,9 @@ func MemberHandler(backend MemberBackend, secure bool) http.Handler {
 		}
 		showPage(w, r, webPage{Title: "在線會員", Online: true, OnlineNames: names})
 	}))
+	if secure {
+		registerBrowserTerminal(routes)
+	}
 	registerCommunication(routes, backend)
 	registerWriting(routes, backend)
 	registerReading(routes, backend)
@@ -166,6 +172,8 @@ func MemberHandler(backend MemberBackend, secure bool) http.Handler {
 		state := memberContext{}
 		if cookie, err := r.Cookie(cookieName); err == nil {
 			if entry, ok := store.get(cookie.Value, time.Now()); ok && backend.CheckSession(r.Context(), entry.principal) == nil {
+				state.terminal = entry.terminal
+				state.secure = secure
 				state.principal = entry.principal
 				state.reader = backend.MemberReader(entry.principal)
 				state.library = backend
