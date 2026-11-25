@@ -1,8 +1,10 @@
 package main
 
 import (
+	contentpkg "athena-go/internal/article"
+	"athena-go/internal/board"
+	"athena-go/internal/storage/sqlite"
 	"bytes"
-	"database/sql"
 	"errors"
 	"html/template"
 	"net/http"
@@ -55,11 +57,11 @@ type webPage struct {
 	Links   []webLink
 }
 
-func publicWeb(c *catalog) http.Handler {
+func publicWeb(c *sqlite.Catalog) http.Handler {
 	routes := http.NewServeMux()
-	reader := c.reader(guestAccess)
+	reader := c.Reader(board.GuestAccess)
 	routes.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
-		items, err := reader.boards(r.Context())
+		items, err := reader.Boards(r.Context())
 		showList(w, "公開看板", "/boards/", items, err)
 	})
 	routes.HandleFunc("GET /boards/{id}", func(w http.ResponseWriter, r *http.Request) {
@@ -68,8 +70,8 @@ func publicWeb(c *catalog) http.Handler {
 			http.NotFound(w, r)
 			return
 		}
-		board, err := reader.board(r.Context(), id)
-		if errors.Is(err, sql.ErrNoRows) {
+		entry, err := reader.Board(r.Context(), id)
+		if errors.Is(err, board.ErrNotFound) {
 			http.NotFound(w, r)
 			return
 		}
@@ -77,8 +79,8 @@ func publicWeb(c *catalog) http.Handler {
 			http.Error(w, "暫時無法取得看板", http.StatusInternalServerError)
 			return
 		}
-		items, err := reader.articles(r.Context(), board.id)
-		showList(w, board.title, "/articles/", items, err)
+		items, err := reader.Articles(r.Context(), entry.ID)
+		showList(w, entry.Title, "/articles/", items, err)
 	})
 	routes.HandleFunc("GET /articles/{id}", func(w http.ResponseWriter, r *http.Request) {
 		id, err := positiveID(r.PathValue("id"))
@@ -86,8 +88,8 @@ func publicWeb(c *catalog) http.Handler {
 			http.NotFound(w, r)
 			return
 		}
-		article, err := reader.article(r.Context(), id)
-		if errors.Is(err, sql.ErrNoRows) {
+		article, err := reader.Article(r.Context(), id)
+		if errors.Is(err, board.ErrNotFound) {
 			http.NotFound(w, r)
 			return
 		}
@@ -96,8 +98,8 @@ func publicWeb(c *catalog) http.Handler {
 			return
 		}
 		showPage(w, webPage{
-			Title: plainText(article.title), Board: article.boardID, Article: true,
-			Byline: article.byline(), Body: plainText(webANSI.ReplaceAllString(article.body, "")),
+			Title: contentpkg.PlainText(article.Title), Board: article.BoardID, Article: true,
+			Byline: article.Byline(), Body: contentpkg.PlainText(webANSI.ReplaceAllString(article.Body, "")),
 		})
 	})
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -108,14 +110,14 @@ func publicWeb(c *catalog) http.Handler {
 	})
 }
 
-func showList(w http.ResponseWriter, title, prefix string, entries []catalogEntry, err error) {
+func showList(w http.ResponseWriter, title, prefix string, entries []contentpkg.Entry, err error) {
 	if err != nil {
 		http.Error(w, "暫時無法取得清單", http.StatusInternalServerError)
 		return
 	}
-	page := webPage{Title: plainText(title)}
+	page := webPage{Title: contentpkg.PlainText(title)}
 	for _, entry := range entries {
-		page.Links = append(page.Links, webLink{URL: prefix + strconv.FormatInt(entry.id, 10), Title: plainText(entry.title)})
+		page.Links = append(page.Links, webLink{URL: prefix + strconv.FormatInt(entry.ID, 10), Title: contentpkg.PlainText(entry.Title)})
 	}
 	showPage(w, page)
 }

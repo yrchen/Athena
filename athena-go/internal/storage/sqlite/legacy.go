@@ -1,4 +1,4 @@
-package main
+package sqlite
 
 import (
 	"athena-go/internal/encoding"
@@ -18,7 +18,7 @@ import (
 )
 
 const (
-	legacyI386        = "athena-freebsd-i386"
+	LegacyI386        = "athena-freebsd-i386"
 	legacyBoardSize   = 512
 	legacyArticleSize = 128
 	// NOZAP, NOCOUNT, NOTRAN, GOOD, NOFOWARD, POPULAR. Other flags can affect visibility.
@@ -129,10 +129,10 @@ func readLegacyFile(root *os.Root, name string, limit int64) ([]byte, error) {
 	return data, err
 }
 
-func scanLegacy(directory, format string, selected []string, onBoard func(legacyBoard) error, onArticle func(string, legacyArticle, *legacyReport) error) (legacyReport, error) {
+func ScanLegacy(directory, format string, selected []string, onBoard func(legacyBoard) error, onArticle func(string, legacyArticle, *legacyReport) error) (legacyReport, error) {
 	var r legacyReport
-	if format != legacyI386 || len(selected) == 0 {
-		return r, fmt.Errorf("請指定 -legacy-format %s 與至少一個已確認公開的看板名稱", legacyI386)
+	if format != LegacyI386 || len(selected) == 0 {
+		return r, fmt.Errorf("請指定 -legacy-format %s 與至少一個已確認公開的看板名稱", LegacyI386)
 	}
 	pending := make(map[string]bool, len(selected))
 	for _, name := range selected {
@@ -238,12 +238,12 @@ func (r *legacyReport) sourceError(source string, err error) {
 	r.note(source, err.Error())
 }
 
-func (c *catalog) importLegacy(ctx context.Context, directory, format string, selected []string) (legacyReport, error) {
+func (c *Catalog) ImportLegacy(ctx context.Context, directory, format string, selected []string) (legacyReport, error) {
 	var report legacyReport
 	err := c.write(ctx, func(tx *sql.Tx) error {
 		var boardID int64
 		var scanErr error
-		report, scanErr = scanLegacy(directory, format, selected, func(board legacyBoard) error {
+		report, scanErr = ScanLegacy(directory, format, selected, func(board legacyBoard) error {
 			err := tx.QueryRowContext(ctx, "SELECT board_id FROM legacy_boards WHERE name = ?", board.name).Scan(&boardID)
 			if !errors.Is(err, sql.ErrNoRows) {
 				return err

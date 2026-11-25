@@ -1,13 +1,13 @@
-package main
+package sqlite
 
 import (
+	"athena-go/internal/identity"
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
 	"database/sql"
 	"encoding/hex"
 	"errors"
-	"regexp"
 	"strings"
 	"time"
 
@@ -29,85 +29,59 @@ CREATE TABLE account_codes (
 );
 `
 
-var (
-	errDenied         = errors.New("權限不足")
-	errUnavailable    = errors.New("找不到可用項目")
-	errSessionExpired = errors.New("登入已失效")
-	errCredentials    = errors.New("帳號或認證資料無效")
-	accountName       = regexp.MustCompile(`^[a-z][a-z0-9_]{2,23}$`)
-)
-
-type principal struct {
-	id         int64
-	generation int64
-	name       string
-	staff      bool
-}
-
 type rowQuery interface {
 	QueryRowContext(context.Context, string, ...any) *sql.Row
 }
 
-func validAccountName(name string) bool {
-	return accountName.MatchString(name) && name != "guest" && name != "register" && name != "reset"
-}
-
-func passwordHash(password string) ([]byte, error) {
-	if len(password) < 12 || len(password) > 72 {
-		return nil, errors.New("密碼須為 12 至 72 個 UTF-8 位元組")
+func (c *Catalog) Bootstrap(ctx context.Context, name, password string) (identity.Principal, error) {
+	if !identity.ValidAccountName(name) {
+		return identity.Principal{}, identity.ErrCredentials
 	}
-	return bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
-}
-
-func (c *catalog) bootstrap(ctx context.Context, name, password string) (principal, error) {
-	if !validAccountName(name) {
-		return principal{}, errCredentials
-	}
-	hash, err := passwordHash(password)
+	hash, err := identity.PasswordHash(password)
 	if err != nil {
-		return principal{}, err
+		return identity.Principal{}, err
 	}
-	var p principal
+	var p identity.Principal
 	err = c.write(ctx, func(tx *sql.Tx) error {
 		return tx.QueryRowContext(ctx, `
 INSERT INTO accounts(name,password_hash,staff)
 SELECT ?,?,1 WHERE NOT EXISTS (SELECT 1 FROM accounts)
-RETURNING id, generation, name, staff`, name, hash).Scan(&p.id, &p.generation, &p.name, &p.staff)
+RETURNING id, generation, name, staff`, name, hash).Scan(&p.ID, &p.Generation, &p.Name, &p.Staff)
 	})
 	if errors.Is(err, sql.ErrNoRows) {
-		return principal{}, errors.New("站台已有帳號")
+		return identity.Principal{}, errors.New("站台已有帳號")
 	}
 	return p, err
 }
 
-func (c *catalog) authenticate(ctx context.Context, name, password string) (principal, error) {
-	var p principal
+func (c *Catalog) Authenticate(ctx context.Context, name, password string) (identity.Principal, error) {
+	var p identity.Principal
 	var hash []byte
-	if !validAccountName(name) || len(password) > 72 {
-		return p, errCredentials
+	if !identity.ValidAccountName(name) || len(password) > 72 {
+		return p, identity.ErrCredentials
 	}
 	err := c.db.QueryRowContext(ctx, `
 SELECT id,generation,name,staff,password_hash FROM accounts WHERE name = ?`, name).
-		Scan(&p.id, &p.generation, &p.name, &p.staff, &hash)
+		Scan(&p.ID, &p.Generation, &p.Name, &p.Staff, &hash)
 	if err != nil || bcrypt.CompareHashAndPassword(hash, []byte(password)) != nil {
-		return principal{}, errCredentials
+		return identity.Principal{}, identity.ErrCredentials
 	}
 	return p, c.checkSession(ctx, c.db, p)
 }
 
-func (c *catalog) checkSession(ctx context.Context, q rowQuery, p principal) error {
+func (c *Catalog) checkSession(ctx context.Context, q rowQuery, p identity.Principal) error {
 	var one int
 	err := q.QueryRowContext(ctx, `
-SELECT 1 FROM accounts WHERE id = ? AND generation = ? AND staff = ?`, p.id, p.generation, p.staff).Scan(&one)
+SELECT 1 FROM accounts WHERE id = ? AND generation = ? AND staff = ?`, p.ID, p.Generation, p.Staff).Scan(&one)
 	if errors.Is(err, sql.ErrNoRows) {
-		return errSessionExpired
+		return identity.ErrSessionExpired
 	}
 	return err
 }
 
-func (c *catalog) issueCode(ctx context.Context, p principal, account string, now time.Time) (string, error) {
-	if !p.staff {
-		return "", errDenied
+func (c *Catalog) IssueCode(ctx context.Context, p identity.Principal, account string, now time.Time) (string, error) {
+	if !p.Staff {
+		return "", identity.ErrDenied
 	}
 	var secret [32]byte
 	if _, err := rand.Read(secret[:]); err != nil {
@@ -142,20 +116,20 @@ func (c *catalog) issueCode(ctx context.Context, p principal, account string, no
 	return code, nil
 }
 
-func (c *catalog) redeem(ctx context.Context, reset bool, name, password, code string, now time.Time) (principal, error) {
-	if !validAccountName(name) || len(code) != 64 {
-		return principal{}, errCredentials
+func (c *Catalog) Redeem(ctx context.Context, reset bool, name, password, code string, now time.Time) (identity.Principal, error) {
+	if !identity.ValidAccountName(name) || len(code) != 64 {
+		return identity.Principal{}, identity.ErrCredentials
 	}
 	code = strings.ToLower(code)
 	if _, err := hex.DecodeString(code); err != nil {
-		return principal{}, errCredentials
+		return identity.Principal{}, identity.ErrCredentials
 	}
-	hash, err := passwordHash(password)
+	hash, err := identity.PasswordHash(password)
 	if err != nil {
-		return principal{}, err
+		return identity.Principal{}, err
 	}
 	digest := sha256.Sum256([]byte(code))
-	var p principal
+	var p identity.Principal
 	err = c.write(ctx, func(tx *sql.Tx) error {
 		var target sql.NullInt64
 		if err := tx.QueryRowContext(ctx, `
@@ -163,24 +137,24 @@ DELETE FROM account_codes WHERE digest = ? AND expires_at > ? RETURNING account_
 			return err
 		}
 		if target.Valid != reset {
-			return errCredentials
+			return identity.ErrCredentials
 		}
 		if reset {
 			return tx.QueryRowContext(ctx, `
 UPDATE accounts SET password_hash = ?, generation = generation + 1 WHERE id = ? AND name = ?
-RETURNING id,generation,name,staff`, hash, target.Int64, name).Scan(&p.id, &p.generation, &p.name, &p.staff)
+RETURNING id,generation,name,staff`, hash, target.Int64, name).Scan(&p.ID, &p.Generation, &p.Name, &p.Staff)
 		}
 		return tx.QueryRowContext(ctx, `
 INSERT INTO accounts(name,password_hash) VALUES (?,?) ON CONFLICT(name) DO NOTHING
-RETURNING id,generation,name,staff`, name, hash).Scan(&p.id, &p.generation, &p.name, &p.staff)
+RETURNING id,generation,name,staff`, name, hash).Scan(&p.ID, &p.Generation, &p.Name, &p.Staff)
 	})
 	if errors.Is(err, sql.ErrNoRows) {
-		return principal{}, errCredentials
+		return identity.Principal{}, identity.ErrCredentials
 	}
 	return p, err
 }
 
-func (c *catalog) write(ctx context.Context, apply func(*sql.Tx) error) error {
+func (c *Catalog) write(ctx context.Context, apply func(*sql.Tx) error) error {
 	tx, err := c.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
@@ -190,4 +164,8 @@ func (c *catalog) write(ctx context.Context, apply func(*sql.Tx) error) error {
 		return err
 	}
 	return tx.Commit()
+}
+
+func (c *Catalog) CheckSession(ctx context.Context, p identity.Principal) error {
+	return c.checkSession(ctx, c.db, p)
 }

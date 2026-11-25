@@ -1,6 +1,9 @@
 package main
 
 import (
+	"athena-go/internal/article"
+	"athena-go/internal/identity"
+	"athena-go/internal/storage/sqlite"
 	"context"
 	"fmt"
 	"strings"
@@ -22,7 +25,7 @@ func (term *console) compose() (string, error) {
 	overflow := false
 	lines := 0
 	for {
-		line, err := term.line(maxBodyBytes)
+		line, err := term.line(article.MaxBodyBytes)
 		if err == errInputLarge {
 			overflow = true
 			continue
@@ -47,17 +50,17 @@ func (term *console) compose() (string, error) {
 			line = "."
 		}
 		body.WriteString(line)
-		if body.Len() > maxBodyBytes {
+		if body.Len() > article.MaxBodyBytes {
 			overflow = true
 		}
 	}
 }
 
-func consoleBoardCommand(ctx context.Context, c *catalog, p principal, term *console, args []string) error {
+func consoleBoardCommand(ctx context.Context, c *sqlite.Catalog, p identity.Principal, term *console, args []string) error {
 	switch {
 	case len(args) == 2 && args[0] == "mkboard":
-		if !p.staff {
-			return errDenied
+		if !p.Staff {
+			return identity.ErrDenied
 		}
 		if args[1] != "public" && args[1] != "members" {
 			return term.print("用法：mkboard public 或 mkboard members\n")
@@ -66,7 +69,7 @@ func consoleBoardCommand(ctx context.Context, c *catalog, p principal, term *con
 		if err != nil {
 			return err
 		}
-		id, err := c.createBoard(ctx, p, title, args[1] == "public")
+		id, err := c.CreateBoard(ctx, p, title, args[1] == "public")
 		if err != nil {
 			return err
 		}
@@ -76,7 +79,7 @@ func consoleBoardCommand(ctx context.Context, c *catalog, p principal, term *con
 		if err != nil {
 			return err
 		}
-		if err := c.assignModerator(ctx, p, id, args[2]); err != nil {
+		if err := c.AssignModerator(ctx, p, id, args[2]); err != nil {
 			return err
 		}
 		return term.print("已指派板主。\n")
@@ -100,7 +103,7 @@ func consoleBoardCommand(ctx context.Context, c *catalog, p principal, term *con
 		if err != nil {
 			return err
 		}
-		article, err := c.post(ctx, p, boardID, replyTo, title, body)
+		article, err := c.Post(ctx, p, boardID, replyTo, title, body)
 		if err != nil {
 			return err
 		}
@@ -114,7 +117,7 @@ func consoleBoardCommand(ctx context.Context, c *catalog, p principal, term *con
 		if err != nil {
 			return err
 		}
-		if err := c.moderate(ctx, p, id, args[0] == "hide", reason); err != nil {
+		if err := c.Moderate(ctx, p, id, args[0] == "hide", reason); err != nil {
 			return err
 		}
 		return term.print("板務狀態已更新。\n")
@@ -123,16 +126,16 @@ func consoleBoardCommand(ctx context.Context, c *catalog, p principal, term *con
 		if err != nil {
 			return err
 		}
-		events, err := c.moderationLog(ctx, p, id)
+		events, err := c.ModerationLog(ctx, p, id)
 		if err != nil {
 			return err
 		}
 		for _, event := range events {
 			action := "恢復"
-			if event.hidden {
+			if event.Hidden {
 				action = "隱藏"
 			}
-			if err := term.print(fmt.Sprintf("%s %s %s %s\n", time.Unix(event.at, 0).UTC().Format(time.RFC3339), event.actor, action, plainText(event.reason))); err != nil {
+			if err := term.print(fmt.Sprintf("%s %s %s %s\n", time.Unix(event.At, 0).UTC().Format(time.RFC3339), event.Actor, action, article.PlainText(event.Reason))); err != nil {
 				return err
 			}
 		}

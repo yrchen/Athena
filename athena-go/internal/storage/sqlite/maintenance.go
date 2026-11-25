@@ -1,4 +1,4 @@
-package main
+package sqlite
 
 import (
 	"context"
@@ -25,7 +25,7 @@ func openSnapshot(ctx context.Context, source string) (*sql.DB, error) {
 	return db, nil
 }
 
-func backupDatabase(ctx context.Context, source, destination string) error {
+func BackupDatabase(ctx context.Context, source, destination string) error {
 	db, err := openSnapshot(ctx, source)
 	if err != nil {
 		return err
@@ -47,14 +47,14 @@ func backupDatabase(ctx context.Context, source, destination string) error {
 		os.Remove(name)
 		return err
 	}
-	if err := checkDatabase(ctx, name); err != nil {
+	if err := CheckDatabase(ctx, name); err != nil {
 		os.Remove(name)
 		return err
 	}
 	return nil
 }
 
-func checkDatabase(ctx context.Context, name string) error {
+func CheckDatabase(ctx context.Context, name string) error {
 	db, err := openSnapshot(ctx, name)
 	if err != nil {
 		return err

@@ -1,12 +1,13 @@
-package main
+package sqlite
 
 import (
+	"athena-go/internal/administration"
+	"athena-go/internal/article"
+	"athena-go/internal/identity"
 	"context"
 	"database/sql"
 	"errors"
-	"strings"
 	"time"
-	"unicode/utf8"
 )
 
 const boardSchema = `
@@ -31,24 +32,12 @@ CREATE TABLE moderation_log (
 CREATE INDEX moderation_article ON moderation_log(article_id);
 `
 
-const maxBodyBytes = 16 * 1024
-
-var errInvalidText = errors.New("文字欄位為空白或超過長度限制")
-
-func validTitle(text string) bool {
-	return strings.TrimSpace(text) != "" && utf8.ValidString(text) && utf8.RuneCountInString(text) <= 120
-}
-
-func validBody(text string) bool {
-	return strings.TrimSpace(text) != "" && utf8.ValidString(text) && len(text) <= maxBodyBytes
-}
-
-func (c *catalog) createBoard(ctx context.Context, p principal, title string, public bool) (int64, error) {
-	if !p.staff {
-		return 0, errDenied
+func (c *Catalog) CreateBoard(ctx context.Context, p identity.Principal, title string, public bool) (int64, error) {
+	if !p.Staff {
+		return 0, identity.ErrDenied
 	}
-	if !validTitle(title) {
-		return 0, errInvalidText
+	if !article.ValidTitle(title) {
+		return 0, article.ErrInvalidText
 	}
 	var id int64
 	err := c.write(ctx, func(tx *sql.Tx) error {
@@ -60,9 +49,9 @@ func (c *catalog) createBoard(ctx context.Context, p principal, title string, pu
 	return id, err
 }
 
-func (c *catalog) assignModerator(ctx context.Context, p principal, boardID int64, name string) error {
-	if !p.staff {
-		return errDenied
+func (c *Catalog) AssignModerator(ctx context.Context, p identity.Principal, boardID int64, name string) error {
+	if !p.Staff {
+		return identity.ErrDenied
 	}
 	return c.write(ctx, func(tx *sql.Tx) error {
 		if err := c.checkSession(ctx, tx, p); err != nil {
@@ -72,7 +61,7 @@ func (c *catalog) assignModerator(ctx context.Context, p principal, boardID int6
 		err := tx.QueryRowContext(ctx, `
 SELECT accounts.id FROM accounts, boards WHERE accounts.name = ? AND boards.id = ?`, name, boardID).Scan(&memberID)
 		if errors.Is(err, sql.ErrNoRows) {
-			return errUnavailable
+			return identity.ErrUnavailable
 		}
 		if err != nil {
 			return err
@@ -82,9 +71,9 @@ SELECT accounts.id FROM accounts, boards WHERE accounts.name = ? AND boards.id =
 	})
 }
 
-func (c *catalog) post(ctx context.Context, p principal, boardID, replyTo int64, title, body string) (int64, error) {
-	if !validBody(body) || (replyTo == 0 && !validTitle(title)) {
-		return 0, errInvalidText
+func (c *Catalog) Post(ctx context.Context, p identity.Principal, boardID, replyTo int64, title, body string) (int64, error) {
+	if !article.ValidBody(body) || (replyTo == 0 && !article.ValidTitle(title)) {
+		return 0, article.ErrInvalidText
 	}
 	var id int64
 	err := c.write(ctx, func(tx *sql.Tx) error {
@@ -102,21 +91,21 @@ SELECT board_id, title FROM articles WHERE id = ? AND reply_to IS NULL AND hidde
 			parent = sql.NullInt64{Int64: replyTo, Valid: true}
 		}
 		if errors.Is(err, sql.ErrNoRows) {
-			return errUnavailable
+			return identity.ErrUnavailable
 		}
 		if err != nil {
 			return err
 		}
 		return tx.QueryRowContext(ctx, `
 INSERT INTO articles(board_id,title,body,author_id,author_name,created_at,reply_to)
-VALUES (?,?,?,?,?,?,?) RETURNING id`, boardID, title, body, p.id, p.name, time.Now().Unix(), parent).Scan(&id)
+VALUES (?,?,?,?,?,?,?) RETURNING id`, boardID, title, body, p.ID, p.Name, time.Now().Unix(), parent).Scan(&id)
 	})
 	return id, err
 }
 
-func (c *catalog) moderate(ctx context.Context, p principal, articleID int64, hidden bool, reason string) error {
-	if !validTitle(reason) {
-		return errInvalidText
+func (c *Catalog) Moderate(ctx context.Context, p identity.Principal, articleID int64, hidden bool, reason string) error {
+	if !article.ValidTitle(reason) {
+		return article.ErrInvalidText
 	}
 	return c.write(ctx, func(tx *sql.Tx) error {
 		if err := c.checkSession(ctx, tx, p); err != nil {
@@ -126,9 +115,9 @@ func (c *catalog) moderate(ctx context.Context, p principal, articleID int64, hi
 		err := tx.QueryRowContext(ctx, `
 SELECT articles.hidden FROM articles
 JOIN board_moderators ON board_moderators.board_id = articles.board_id
-WHERE articles.id = ? AND board_moderators.account_id = ?`, articleID, p.id).Scan(&previous)
+WHERE articles.id = ? AND board_moderators.account_id = ?`, articleID, p.ID).Scan(&previous)
 		if errors.Is(err, sql.ErrNoRows) {
-			return errDenied
+			return identity.ErrDenied
 		}
 		if err != nil || previous == hidden {
 			return err
@@ -137,19 +126,12 @@ WHERE articles.id = ? AND board_moderators.account_id = ?`, articleID, p.id).Sca
 			return err
 		}
 		_, err = tx.ExecContext(ctx, `
-INSERT INTO moderation_log(article_id,actor_id,hidden,reason,at) VALUES (?,?,?,?,?)`, articleID, p.id, hidden, reason, time.Now().Unix())
+INSERT INTO moderation_log(article_id,actor_id,hidden,reason,at) VALUES (?,?,?,?,?)`, articleID, p.ID, hidden, reason, time.Now().Unix())
 		return err
 	})
 }
 
-type moderationEvent struct {
-	actor  string
-	hidden bool
-	reason string
-	at     int64
-}
-
-func (c *catalog) moderationLog(ctx context.Context, p principal, articleID int64) ([]moderationEvent, error) {
+func (c *Catalog) ModerationLog(ctx context.Context, p identity.Principal, articleID int64) ([]administration.ModerationEvent, error) {
 	if err := c.checkSession(ctx, c.db, p); err != nil {
 		return nil, err
 	}
@@ -160,15 +142,15 @@ JOIN accounts ON accounts.id = log.actor_id
 WHERE log.article_id = ? AND (? OR EXISTS (
 	SELECT 1 FROM board_moderators WHERE board_id = articles.board_id AND account_id = ?
 ))
-ORDER BY log.id`, articleID, p.staff, p.id)
+ORDER BY log.id`, articleID, p.Staff, p.ID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var events []moderationEvent
+	var events []administration.ModerationEvent
 	for rows.Next() {
-		var event moderationEvent
-		if err := rows.Scan(&event.actor, &event.hidden, &event.reason, &event.at); err != nil {
+		var event administration.ModerationEvent
+		if err := rows.Scan(&event.Actor, &event.Hidden, &event.Reason, &event.At); err != nil {
 			return nil, err
 		}
 		events = append(events, event)

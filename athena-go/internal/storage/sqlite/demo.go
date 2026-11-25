@@ -1,4 +1,4 @@
-package main
+package sqlite
 
 import (
 	"athena-go/internal/encoding"
@@ -6,9 +6,6 @@ import (
 	"fmt"
 	"io/fs"
 	"path"
-	"strings"
-	"time"
-	"unicode"
 )
 
 type demoArticle struct {
@@ -66,24 +63,4 @@ func loadDemoBoards(files fs.FS, report func(string, ...any)) ([]demoBoard, erro
 		boards = append(boards, current)
 	}
 	return boards, nil
-}
-
-func plainText(text string) string {
-	return strings.Map(func(char rune) rune {
-		if char == '\n' || unicode.IsPrint(char) {
-			return char
-		}
-		return -1
-	}, text)
-}
-
-func (article catalogArticle) byline() string {
-	author := plainText(article.author)
-	if article.createdAt.Valid {
-		if author != "" {
-			author += " · "
-		}
-		author += time.Unix(article.createdAt.Int64, 0).UTC().Format("2006-01-02 15:04 UTC")
-	}
-	return author
 }

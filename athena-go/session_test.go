@@ -2,6 +2,7 @@ package main
 
 import (
 	"athena-go/internal/encoding"
+	"athena-go/internal/storage/sqlite"
 	termutil "athena-go/internal/terminal"
 	"bufio"
 	"bytes"
@@ -20,7 +21,7 @@ import (
 
 func TestGuestReadsBig5Article(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "athena.sqlite")
-	catalog, err := openCatalog(t.Context(), path, fixtures, t.Logf)
+	catalog, err := sqlite.Open(t.Context(), path, fixtures, t.Logf)
 	if err != nil {
 		t.Fatal(err)
 	}

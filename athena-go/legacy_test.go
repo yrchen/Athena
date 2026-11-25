@@ -1,6 +1,8 @@
 package main
 
 import (
+	"athena-go/internal/board"
+	"athena-go/internal/storage/sqlite"
 	"encoding/binary"
 	"os"
 	"path/filepath"
@@ -48,40 +50,40 @@ func TestLegacyPreflightAndIdempotentImport(t *testing.T) {
 	put("boards/Public/.LIST", index)
 	put("boards/Public/M.946684800.A", encode("早期文章"))
 	put("boards/Public/M.946684802.A", append(encode("後續文章"), 0x81))
-	c, err := openCatalog(t.Context(), "", nil, t.Logf)
+	c, err := sqlite.Open(t.Context(), "", nil, t.Logf)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer c.Close()
-	report, err := scanLegacy(dir, legacyI386, []string{"Public", "Private"}, nil, nil)
+	report, err := sqlite.ScanLegacy(dir, sqlite.LegacyI386, []string{"Public", "Private"}, nil, nil)
 	if err != nil || report.Readable != 2 || report.Missing != 1 || report.DecodingErrors != 1 || report.Skipped != 1 {
 		t.Fatalf("report %+v, err %v", report, err)
 	}
-	before, err := c.reader(guestAccess).boards(t.Context())
+	before, err := c.Reader(board.GuestAccess).Boards(t.Context())
 	if err != nil || len(before) != 0 {
 		t.Fatalf("dry run modified the catalog: %v %v", before, err)
 	}
 	for i := 0; i < 2; i++ {
-		report, err := c.importLegacy(t.Context(), dir, legacyI386, []string{"Public", "Private"})
+		report, err := c.ImportLegacy(t.Context(), dir, sqlite.LegacyI386, []string{"Public", "Private"})
 		if err != nil || report.Imported != 2*(1-i) {
 			t.Fatalf("attempt %d: %+v %v", i, report, err)
 		}
 	}
 	put("boards/Public/M.946684801.A", encode("補回的舊文"))
-	if _, err := c.importLegacy(t.Context(), dir, legacyI386, []string{"Public"}); err != nil {
+	if _, err := c.ImportLegacy(t.Context(), dir, sqlite.LegacyI386, []string{"Public"}); err != nil {
 		t.Fatal(err)
 	}
-	reader := c.reader(guestAccess)
-	got, err := reader.boards(t.Context())
-	if err != nil || len(got) != 1 || got[0].title != "公開存檔" {
+	reader := c.Reader(board.GuestAccess)
+	got, err := reader.Boards(t.Context())
+	if err != nil || len(got) != 1 || got[0].Title != "公開存檔" {
 		t.Fatalf("public catalog %+v %v", got, err)
 	}
-	articles, err := reader.articles(t.Context(), got[0].id)
-	if err != nil || len(articles) != 3 || articles[0].title != "測試第一篇" || articles[1].title != "缺檔" || articles[2].title != "測試第三篇" {
+	articles, err := reader.Articles(t.Context(), got[0].ID)
+	if err != nil || len(articles) != 3 || articles[0].Title != "測試第一篇" || articles[1].Title != "缺檔" || articles[2].Title != "測試第三篇" {
 		t.Fatalf("recovered order %+v %v", articles, err)
 	}
-	first, err := reader.article(t.Context(), articles[0].id)
-	if err != nil || first.author != "reader" || first.body != "早期文章" || !first.createdAt.Valid || first.createdAt.Int64 != 946684800 {
+	first, err := reader.Article(t.Context(), articles[0].ID)
+	if err != nil || first.Author != "reader" || first.Body != "早期文章" || first.CreatedAt == nil || *first.CreatedAt != 946684800 {
 		t.Fatalf("archived article %+v %v", first, err)
 	}
 }

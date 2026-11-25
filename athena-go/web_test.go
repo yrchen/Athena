@@ -1,6 +1,7 @@
 package main
 
 import (
+	"athena-go/internal/storage/sqlite"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -9,37 +10,37 @@ import (
 
 func TestWebUsesPublicReadRules(t *testing.T) {
 	ctx := t.Context()
-	c, err := openCatalog(ctx, "", nil, t.Logf)
+	c, err := sqlite.Open(ctx, "", nil, t.Logf)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer c.Close()
-	op, err := c.bootstrap(ctx, "operator", "synthetic administrator password")
+	op, err := c.Bootstrap(ctx, "operator", "synthetic administrator password")
 	if err != nil {
 		t.Fatal(err)
 	}
-	public, err := c.createBoard(ctx, op, "公開版面", true)
+	public, err := c.CreateBoard(ctx, op, "公開版面", true)
 	if err != nil {
 		t.Fatal(err)
 	}
-	private, err := c.createBoard(ctx, op, "會員專用", false)
+	private, err := c.CreateBoard(ctx, op, "會員專用", false)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := c.assignModerator(ctx, op, public, op.name); err != nil {
+	if err := c.AssignModerator(ctx, op, public, op.Name); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := c.post(ctx, op, public, 0, "公開主文", "<script>合成資料</script>"); err != nil {
+	if _, err := c.Post(ctx, op, public, 0, "公開主文", "<script>合成資料</script>"); err != nil {
 		t.Fatal(err)
 	}
-	hidden, err := c.post(ctx, op, public, 0, "隱藏主文", "合成隱藏資料")
+	hidden, err := c.Post(ctx, op, public, 0, "隱藏主文", "合成隱藏資料")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := c.moderate(ctx, op, hidden, true, "測試"); err != nil {
+	if err := c.Moderate(ctx, op, hidden, true, "測試"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := c.post(ctx, op, private, 0, "會員主文", "合成會員資料"); err != nil {
+	if _, err := c.Post(ctx, op, private, 0, "會員主文", "合成會員資料"); err != nil {
 		t.Fatal(err)
 	}
 	handler := publicWeb(c)

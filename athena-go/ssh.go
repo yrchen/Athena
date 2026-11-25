@@ -1,6 +1,9 @@
 package main
 
 import (
+	contentpkg "athena-go/internal/article"
+	"athena-go/internal/identity"
+	"athena-go/internal/storage/sqlite"
 	termutil "athena-go/internal/terminal"
 	"bufio"
 	"context"
@@ -16,37 +19,37 @@ import (
 	"golang.org/x/crypto/ssh"
 )
 
-func sshConfig(ctx context.Context, c *catalog, key ssh.Signer) *ssh.ServerConfig {
-	permissions := func(p principal, err error) (*ssh.Permissions, error) {
+func sshConfig(ctx context.Context, c *sqlite.Catalog, key ssh.Signer) *ssh.ServerConfig {
+	permissions := func(p identity.Principal, err error) (*ssh.Permissions, error) {
 		if err != nil {
-			return nil, errCredentials
+			return nil, identity.ErrCredentials
 		}
 		return &ssh.Permissions{Extensions: map[string]string{
-			"id": strconv.FormatInt(p.id, 10), "generation": strconv.FormatInt(p.generation, 10),
-			"name": p.name, "staff": strconv.FormatBool(p.staff),
+			"id": strconv.FormatInt(p.ID, 10), "generation": strconv.FormatInt(p.Generation, 10),
+			"name": p.Name, "staff": strconv.FormatBool(p.Staff),
 		}}, nil
 	}
 	config := &ssh.ServerConfig{
 		MaxAuthTries: 3,
 		PasswordCallback: func(meta ssh.ConnMetadata, password []byte) (*ssh.Permissions, error) {
-			return permissions(c.authenticate(ctx, meta.User(), string(password)))
+			return permissions(c.Authenticate(ctx, meta.User(), string(password)))
 		},
 		KeyboardInteractiveCallback: func(meta ssh.ConnMetadata, challenge ssh.KeyboardInteractiveChallenge) (*ssh.Permissions, error) {
 			if meta.User() != "register" && meta.User() != "reset" {
-				return nil, errCredentials
+				return nil, identity.ErrCredentials
 			}
 			answers, err := challenge("", "Athena 帳號", []string{"帳號: ", "邀請碼或重設碼: ", "新密碼: "}, []bool{true, false, false})
 			if err != nil || len(answers) != 3 {
-				return nil, errCredentials
+				return nil, identity.ErrCredentials
 			}
-			return permissions(c.redeem(ctx, meta.User() == "reset", answers[0], answers[2], answers[1], time.Now()))
+			return permissions(c.Redeem(ctx, meta.User() == "reset", answers[0], answers[2], answers[1], time.Now()))
 		},
 	}
 	config.AddHostKey(key)
 	return config
 }
 
-func serveSSH(ctx context.Context, conn net.Conn, config *ssh.ServerConfig, c *catalog) {
+func serveSSH(ctx context.Context, conn net.Conn, config *ssh.ServerConfig, c *sqlite.Catalog) {
 	defer conn.Close()
 	conn.SetDeadline(time.Now().Add(30 * time.Second))
 	session, channels, requests, err := ssh.NewServerConn(conn, config)
@@ -56,11 +59,11 @@ func serveSSH(ctx context.Context, conn net.Conn, config *ssh.ServerConfig, c *c
 	defer session.Close()
 	conn.SetDeadline(time.Now().Add(30 * time.Minute))
 	go ssh.DiscardRequests(requests)
-	identity := session.Permissions.Extensions
-	id, _ := strconv.ParseInt(identity["id"], 10, 64)
-	generation, _ := strconv.ParseInt(identity["generation"], 10, 64)
-	staff, _ := strconv.ParseBool(identity["staff"])
-	p := principal{id: id, generation: generation, name: identity["name"], staff: staff}
+	identityValues := session.Permissions.Extensions
+	id, _ := strconv.ParseInt(identityValues["id"], 10, 64)
+	generation, _ := strconv.ParseInt(identityValues["generation"], 10, 64)
+	staff, _ := strconv.ParseBool(identityValues["staff"])
+	p := identity.Principal{ID: id, Generation: generation, Name: identityValues["name"], Staff: staff}
 	active := false
 	for channel := range channels {
 		if channel.ChannelType() != "session" || active {
@@ -156,13 +159,13 @@ func (term *console) line(limit int) (string, error) {
 	}
 }
 
-func runConsole(ctx context.Context, conn io.ReadWriter, c *catalog, p principal) {
+func runConsole(ctx context.Context, conn io.ReadWriter, c *sqlite.Catalog, p identity.Principal) {
 	term := &console{input: bufio.NewReader(conn), out: conn}
 	if term.print("Athena BBS／UTF-8 SSH，輸入 help 查看指令。\n") != nil {
 		return
 	}
 	for {
-		if c.checkSession(ctx, c.db, p) != nil {
+		if c.CheckSession(ctx, p) != nil {
 			term.print("登入已失效。\n")
 			return
 		}
@@ -184,12 +187,12 @@ func runConsole(ctx context.Context, conn io.ReadWriter, c *catalog, p principal
 		if args[0] == "quit" {
 			return
 		}
-		if c.checkSession(ctx, c.db, p) != nil {
+		if c.CheckSession(ctx, p) != nil {
 			term.print("登入已失效。\n")
 			return
 		}
 		if err := consoleCommand(ctx, c, p, term, args); err != nil {
-			if errors.Is(err, errSessionExpired) {
+			if errors.Is(err, identity.ErrSessionExpired) {
 				term.print("登入已失效。\n")
 				return
 			}
@@ -202,7 +205,7 @@ func runConsole(ctx context.Context, conn io.ReadWriter, c *catalog, p principal
 
 func commandError(err error) string {
 	switch {
-	case errors.Is(err, errDenied), errors.Is(err, errUnavailable), errors.Is(err, errInputLarge), errors.Is(err, errInvalidText):
+	case errors.Is(err, identity.ErrDenied), errors.Is(err, identity.ErrUnavailable), errors.Is(err, errInputLarge), errors.Is(err, contentpkg.ErrInvalidText):
 		return err.Error()
 	default:
 		return "操作失敗"
@@ -212,48 +215,48 @@ func commandError(err error) string {
 func positiveID(value string) (int64, error) {
 	id, err := strconv.ParseInt(value, 10, 64)
 	if err != nil || id < 1 {
-		return 0, errUnavailable
+		return 0, identity.ErrUnavailable
 	}
 	return id, nil
 }
 
-func consoleCommand(ctx context.Context, c *catalog, p principal, term *console, args []string) error {
-	reader := c.memberReader(p)
+func consoleCommand(ctx context.Context, c *sqlite.Catalog, p identity.Principal, term *console, args []string) error {
+	reader := c.MemberReader(p)
 	switch {
 	case len(args) == 1 && args[0] == "help":
 		return term.print("boards 看板｜list 看板編號｜read 文章編號｜quit 離站\ninvite 邀請｜reset-code 帳號\npost 看板編號｜reply 文章編號｜hide／restore／audit 文章編號\nmkboard public／members｜moderator 看板編號 帳號\ninbox 收件匣｜mail 信件編號｜send 帳號\n")
 	case len(args) == 1 && args[0] == "boards":
-		items, err := reader.boards(ctx)
+		items, err := reader.Boards(ctx)
 		return printEntries(term, items, err)
 	case len(args) == 2 && args[0] == "list":
 		id, err := positiveID(args[1])
 		if err != nil {
 			return err
 		}
-		items, err := reader.articles(ctx, id)
+		items, err := reader.Articles(ctx, id)
 		return printEntries(term, items, err)
 	case len(args) == 2 && args[0] == "read":
 		id, err := positiveID(args[1])
 		if err != nil {
 			return err
 		}
-		article, err := reader.article(ctx, id)
+		article, err := reader.Article(ctx, id)
 		if err != nil {
-			return errUnavailable
+			return identity.ErrUnavailable
 		}
-		title := plainText(article.title)
-		if byline := article.byline(); byline != "" {
+		title := contentpkg.PlainText(article.Title)
+		if byline := article.Byline(); byline != "" {
 			title += "\n" + byline
 		}
-		return term.print(title + "\n" + plainText(article.body) + "\n")
+		return term.print(title + "\n" + contentpkg.PlainText(article.Body) + "\n")
 	case len(args) == 1 && args[0] == "invite":
-		code, err := c.issueCode(ctx, p, "", time.Now())
+		code, err := c.IssueCode(ctx, p, "", time.Now())
 		if err != nil {
 			return err
 		}
 		return term.print("邀請碼 " + code + "\n")
 	case len(args) == 2 && args[0] == "reset-code":
-		code, err := c.issueCode(ctx, p, args[1], time.Now())
+		code, err := c.IssueCode(ctx, p, args[1], time.Now())
 		if err != nil {
 			return err
 		}
@@ -265,12 +268,12 @@ func consoleCommand(ctx context.Context, c *catalog, p principal, term *console,
 	}
 }
 
-func printEntries(term *console, entries []catalogEntry, err error) error {
+func printEntries(term *console, entries []contentpkg.Entry, err error) error {
 	if err != nil {
 		return err
 	}
 	for _, entry := range entries {
-		if err := term.print(fmt.Sprintf("%d %s\n", entry.id, plainText(entry.title))); err != nil {
+		if err := term.print(fmt.Sprintf("%d %s\n", entry.ID, contentpkg.PlainText(entry.Title))); err != nil {
 			return err
 		}
 	}

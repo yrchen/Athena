@@ -1,0 +1,17 @@
+package administration
+
+import (
+	"athena-go/internal/identity"
+	"context"
+)
+
+type ModerationEvent struct {
+	Actor  string
+	Hidden bool
+	Reason string
+	At     int64
+}
+type Moderation interface {
+	Moderate(context.Context, identity.Principal, int64, bool, string) error
+	ModerationLog(context.Context, identity.Principal, int64) ([]ModerationEvent, error)
+}

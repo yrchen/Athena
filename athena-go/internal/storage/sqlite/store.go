@@ -1,8 +1,12 @@
-package main
+package sqlite
 
 import (
+	"athena-go/internal/article"
+	"athena-go/internal/board"
+	"athena-go/internal/identity"
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"io/fs"
 	"net/url"
@@ -28,11 +32,11 @@ CREATE TABLE articles (
 CREATE INDEX articles_board ON articles(board_id, id);
 `
 
-type catalog struct {
+type Catalog struct {
 	db *sql.DB
 }
 
-func openCatalog(ctx context.Context, file string, demo fs.FS, report func(string, ...any)) (*catalog, error) {
+func Open(ctx context.Context, file string, demo fs.FS, report func(string, ...any)) (*Catalog, error) {
 	dsn := ":memory:"
 	if file != "" {
 		path, err := filepath.Abs(file)
@@ -57,14 +61,14 @@ func openCatalog(ctx context.Context, file string, demo fs.FS, report func(strin
 		db.Close()
 		return nil, fmt.Errorf("初始化看板資料庫: %w", err)
 	}
-	return &catalog{db: db}, nil
+	return &Catalog{db: db}, nil
 }
 
 func sqliteFileURI(path string) string {
 	return (&url.URL{Scheme: "file", Path: filepath.ToSlash(path)}).String()
 }
 
-func (catalog *catalog) Close() error {
+func (catalog *Catalog) Close() error {
 	return catalog.db.Close()
 }
 
@@ -123,39 +127,19 @@ func seedCatalog(ctx context.Context, tx *sql.Tx, demo fs.FS, report func(string
 	return nil
 }
 
-type readAccess bool
-
-const (
-	guestAccess  readAccess = false
-	memberAccess readAccess = true
-)
-
 type catalogReader struct {
 	db       *sql.DB
-	access   readAccess
+	access   board.ReadAccess
 	viewerID int64
 	staff    bool
 }
 
-func (catalog *catalog) reader(access readAccess) catalogReader {
+func (catalog *Catalog) Reader(access board.ReadAccess) board.Reader {
 	return catalogReader{db: catalog.db, access: access}
 }
 
-func (catalog *catalog) memberReader(p principal) catalogReader {
-	return catalogReader{db: catalog.db, access: memberAccess, viewerID: p.id, staff: p.staff}
-}
-
-type catalogEntry struct {
-	id    int64
-	title string
-}
-
-type catalogArticle struct {
-	boardID   int64
-	title     string
-	body      string
-	author    string
-	createdAt sql.NullInt64
+func (catalog *Catalog) MemberReader(p identity.Principal) board.Reader {
+	return catalogReader{db: catalog.db, access: board.MemberAccess, viewerID: p.ID, staff: p.Staff}
 }
 
 const (
@@ -169,18 +153,21 @@ const (
 )`
 )
 
-func (reader catalogReader) boards(ctx context.Context) ([]catalogEntry, error) {
+func (reader catalogReader) Boards(ctx context.Context) ([]article.Entry, error) {
 	return queryEntries(ctx, reader.db, "SELECT id, title FROM boards WHERE "+readableBoard+" ORDER BY id", reader.access)
 }
 
-func (reader catalogReader) board(ctx context.Context, id int64) (catalogEntry, error) {
-	var entry catalogEntry
+func (reader catalogReader) Board(ctx context.Context, id int64) (article.Entry, error) {
+	var entry article.Entry
 	err := reader.db.QueryRowContext(ctx, "SELECT id, title FROM boards WHERE id = ? AND "+readableBoard,
-		id, sql.Named("member", reader.access)).Scan(&entry.id, &entry.title)
+		id, sql.Named("member", reader.access)).Scan(&entry.ID, &entry.Title)
+	if errors.Is(err, sql.ErrNoRows) {
+		err = board.ErrNotFound
+	}
 	return entry, err
 }
 
-func (reader catalogReader) articles(ctx context.Context, boardID int64) ([]catalogEntry, error) {
+func (reader catalogReader) Articles(ctx context.Context, boardID int64) ([]article.Entry, error) {
 	return queryEntries(ctx, reader.db, `
 SELECT articles.id, articles.title
 FROM articles JOIN boards ON boards.id = articles.board_id
@@ -189,26 +176,29 @@ WHERE boards.id = ? AND `+readableArticle+`
 ORDER BY legacy_articles.position IS NULL, legacy_articles.position, articles.id`, boardID, sql.Named("member", reader.access), sql.Named("staff", reader.staff), sql.Named("viewer", reader.viewerID))
 }
 
-func (reader catalogReader) article(ctx context.Context, id int64) (catalogArticle, error) {
-	var article catalogArticle
+func (reader catalogReader) Article(ctx context.Context, id int64) (article.Article, error) {
+	var article article.Article
 	err := reader.db.QueryRowContext(ctx, `
 SELECT articles.board_id, articles.title, articles.body, articles.author_name, articles.created_at
 FROM articles JOIN boards ON boards.id = articles.board_id
 WHERE articles.id = ? AND `+readableArticle, id, sql.Named("member", reader.access), sql.Named("staff", reader.staff), sql.Named("viewer", reader.viewerID)).
-		Scan(&article.boardID, &article.title, &article.body, &article.author, &article.createdAt)
+		Scan(&article.BoardID, &article.Title, &article.Body, &article.Author, &article.CreatedAt)
+	if errors.Is(err, sql.ErrNoRows) {
+		err = board.ErrNotFound
+	}
 	return article, err
 }
 
-func queryEntries(ctx context.Context, db *sql.DB, query string, args ...any) ([]catalogEntry, error) {
+func queryEntries(ctx context.Context, db *sql.DB, query string, args ...any) ([]article.Entry, error) {
 	rows, err := db.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var entries []catalogEntry
+	var entries []article.Entry
 	for rows.Next() {
-		var entry catalogEntry
-		if err := rows.Scan(&entry.id, &entry.title); err != nil {
+		var entry article.Entry
+		if err := rows.Scan(&entry.ID, &entry.Title); err != nil {
 			return nil, err
 		}
 		entries = append(entries, entry)

@@ -1,6 +1,8 @@
 package main
 
 import (
+	"athena-go/internal/board"
+	"athena-go/internal/storage/sqlite"
 	"database/sql"
 	"os"
 	"path/filepath"
@@ -14,7 +16,21 @@ func TestBackupRestoreAndMigration(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := old.Exec(createCatalogSchema + `
+	if _, err := old.Exec(`
+CREATE TABLE boards (
+    id INTEGER PRIMARY KEY,
+    title TEXT NOT NULL,
+    public INTEGER NOT NULL CHECK (public IN (0, 1))
+);
+CREATE TABLE articles (
+    id INTEGER PRIMARY KEY,
+    board_id INTEGER NOT NULL REFERENCES boards(id),
+    title TEXT NOT NULL,
+    body TEXT NOT NULL,
+    hidden INTEGER NOT NULL DEFAULT 0 CHECK (hidden IN (0, 1))
+);
+CREATE INDEX articles_board ON articles(board_id, id);
+` + `
 INSERT INTO boards (title, public) VALUES ('舊版產生的看板',1);
 INSERT INTO articles (board_id,title,body) VALUES (1,'升級前文章','合成內文');
 PRAGMA user_version = 1;`); err != nil {
@@ -24,13 +40,13 @@ PRAGMA user_version = 1;`); err != nil {
 		t.Fatal(err)
 	}
 	before := filepath.Join(t.TempDir(), "before-upgrade.sqlite")
-	if err := backupDatabase(ctx, source, before); err != nil {
+	if err := sqlite.BackupDatabase(ctx, source, before); err != nil {
 		t.Fatal(err)
 	}
-	if err := backupDatabase(ctx, source, before); err == nil {
+	if err := sqlite.BackupDatabase(ctx, source, before); err == nil {
 		t.Fatal("backup overwrote an existing destination")
 	}
-	if err := checkDatabase(ctx, before); err != nil {
+	if err := sqlite.CheckDatabase(ctx, before); err != nil {
 		t.Fatal(err)
 	}
 	snapshot, err := sql.Open("sqlite3", before)
@@ -44,19 +60,19 @@ PRAGMA user_version = 1;`); err != nil {
 		t.Fatalf("pre-upgrade snapshot version %d: %v", version, err)
 	}
 
-	upgraded, err := openCatalog(ctx, source, nil, t.Logf)
+	upgraded, err := sqlite.Open(ctx, source, nil, t.Logf)
 	if err != nil {
 		t.Fatal(err)
 	}
-	article, err := upgraded.reader(guestAccess).article(ctx, 1)
-	if err != nil || article.title != "升級前文章" {
+	article, err := upgraded.Reader(board.GuestAccess).Article(ctx, 1)
+	if err != nil || article.Title != "升級前文章" {
 		t.Fatalf("migration lost public article: %+v %v", article, err)
 	}
-	if _, err := upgraded.bootstrap(ctx, "operator", "synthetic administrator password"); err != nil {
+	if _, err := upgraded.Bootstrap(ctx, "operator", "synthetic administrator password"); err != nil {
 		t.Fatal(err)
 	}
 	after := filepath.Join(t.TempDir(), "after-upgrade.sqlite")
-	if err := backupDatabase(ctx, source, after); err != nil {
+	if err := sqlite.BackupDatabase(ctx, source, after); err != nil {
 		t.Fatal(err)
 	}
 	upgraded.Close()
@@ -69,16 +85,16 @@ PRAGMA user_version = 1;`); err != nil {
 	if err := os.WriteFile(restoredFile, image, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	restored, err := openCatalog(ctx, restoredFile, nil, t.Logf)
+	restored, err := sqlite.Open(ctx, restoredFile, nil, t.Logf)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer restored.Close()
-	if _, err := restored.authenticate(ctx, "operator", "synthetic administrator password"); err != nil {
+	if _, err := restored.Authenticate(ctx, "operator", "synthetic administrator password"); err != nil {
 		t.Fatal(err)
 	}
-	entry, err := restored.reader(guestAccess).article(ctx, 1)
-	if err != nil || entry.body != "合成內文" {
+	entry, err := restored.Reader(board.GuestAccess).Article(ctx, 1)
+	if err != nil || entry.Body != "合成內文" {
 		t.Fatalf("restored article: %+v %v", entry, err)
 	}
 }

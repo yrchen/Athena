@@ -1,6 +1,7 @@
 package main
 
 import (
+	"athena-go/internal/storage/sqlite"
 	"bufio"
 	"crypto/ed25519"
 	"crypto/rand"
@@ -13,7 +14,7 @@ import (
 	"golang.org/x/crypto/ssh"
 )
 
-func testSSH(t *testing.T, c *catalog) func(string, ssh.AuthMethod) (*ssh.Client, error) {
+func testSSH(t *testing.T, c *sqlite.Catalog) func(string, ssh.AuthMethod) (*ssh.Client, error) {
 	t.Helper()
 	_, secret, err := ed25519.GenerateKey(rand.Reader)
 	if err != nil {
@@ -109,17 +110,17 @@ func (term *testConsole) send(text string) {
 
 func TestSSHInviteResetAndMemberConsole(t *testing.T) {
 	ctx := t.Context()
-	c, err := openCatalog(ctx, "", fixtures, t.Logf)
+	c, err := sqlite.Open(ctx, "", fixtures, t.Logf)
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { c.Close() })
-	op, err := c.bootstrap(ctx, "operator", "synthetic administrator password")
+	op, err := c.Bootstrap(ctx, "operator", "synthetic administrator password")
 	if err != nil {
 		t.Fatal(err)
 	}
 	dial := testSSH(t, c)
-	code, err := c.issueCode(ctx, op, "", time.Now())
+	code, err := c.IssueCode(ctx, op, "", time.Now())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -142,7 +143,7 @@ func TestSSHInviteResetAndMemberConsole(t *testing.T) {
 		again.Close()
 		t.Fatal("invite reused")
 	}
-	reset, err := c.issueCode(ctx, op, "reader", time.Now())
+	reset, err := c.IssueCode(ctx, op, "reader", time.Now())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -165,12 +166,12 @@ func TestSSHInviteResetAndMemberConsole(t *testing.T) {
 
 func TestSSHBoardAndMailCommands(t *testing.T) {
 	ctx := t.Context()
-	c, err := openCatalog(ctx, "", nil, t.Logf)
+	c, err := sqlite.Open(ctx, "", nil, t.Logf)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer c.Close()
-	op, err := c.bootstrap(ctx, "operator", "synthetic administrator password")
+	op, err := c.Bootstrap(ctx, "operator", "synthetic administrator password")
 	if err != nil {
 		t.Fatal(err)
 	}

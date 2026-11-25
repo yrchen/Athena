@@ -1,6 +1,7 @@
 package main
 
 import (
+	"athena-go/internal/storage/sqlite"
 	"context"
 	"embed"
 	"encoding/json"
@@ -38,7 +39,7 @@ func run() error {
 	legacyFormat := flag.String("legacy-format", "", "舊站備份格式")
 	flag.Parse()
 	if flag.Arg(0) == "preflight" {
-		report, err := scanLegacy(*legacyRoot, *legacyFormat, flag.Args()[1:], nil, nil)
+		report, err := sqlite.ScanLegacy(*legacyRoot, *legacyFormat, flag.Args()[1:], nil, nil)
 		if err != nil {
 			return err
 		}
@@ -53,9 +54,9 @@ func run() error {
 	ctx := context.Background()
 	switch {
 	case flag.NArg() == 2 && flag.Arg(0) == "backup":
-		return backupDatabase(ctx, *database, flag.Arg(1))
+		return sqlite.BackupDatabase(ctx, *database, flag.Arg(1))
 	case flag.NArg() == 1 && flag.Arg(0) == "check":
-		return checkDatabase(ctx, *database)
+		return sqlite.CheckDatabase(ctx, *database)
 	case flag.NArg() != 0 && flag.Arg(0) != "import" && (flag.NArg() != 2 || flag.Arg(0) != "bootstrap"):
 		return errors.New("管理指令：bootstrap 帳號、backup 目的檔案、check、preflight 看板或 import 看板")
 	}
@@ -63,13 +64,13 @@ func run() error {
 	if *demo || *database == "" {
 		seed = fixtures
 	}
-	c, err := openCatalog(ctx, *database, seed, log.Printf)
+	c, err := sqlite.Open(ctx, *database, seed, log.Printf)
 	if err != nil {
 		return err
 	}
 	defer c.Close()
 	if flag.Arg(0) == "import" {
-		report, err := c.importLegacy(ctx, *legacyRoot, *legacyFormat, flag.Args()[1:])
+		report, err := c.ImportLegacy(ctx, *legacyRoot, *legacyFormat, flag.Args()[1:])
 		if err != nil {
 			return err
 		}
@@ -86,7 +87,7 @@ func run() error {
 		if err != nil {
 			return err
 		}
-		if _, err := c.bootstrap(ctx, flag.Arg(1), string(password)); err != nil {
+		if _, err := c.Bootstrap(ctx, flag.Arg(1), string(password)); err != nil {
 			return err
 		}
 		return nil

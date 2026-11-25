@@ -1,11 +1,13 @@
 package main
 
 import (
+	contentpkg "athena-go/internal/article"
+	"athena-go/internal/board"
 	"athena-go/internal/encoding"
+	"athena-go/internal/storage/sqlite"
 	termutil "athena-go/internal/terminal"
 	"bufio"
 	"context"
-	"database/sql"
 	"errors"
 	"fmt"
 	"io"
@@ -21,10 +23,10 @@ const (
 
 type session struct {
 	terminal
-	reader       catalogReader
+	reader       board.Reader
 	report       func(string, ...any)
-	boards       []catalogEntry
-	articles     []catalogEntry
+	boards       []contentpkg.Entry
+	articles     []contentpkg.Entry
 	articleTitle string
 	big5         bool
 	level        int
@@ -34,10 +36,10 @@ type session struct {
 	lines        []string
 }
 
-func runSession(ctx context.Context, conn io.ReadWriter, catalog *catalog, report func(string, ...any)) error {
+func runSession(ctx context.Context, conn io.ReadWriter, catalog *sqlite.Catalog, report func(string, ...any)) error {
 	s := session{
 		terminal: terminal{input: bufio.NewReader(conn), output: conn},
-		reader:   catalog.reader(guestAccess),
+		reader:   catalog.Reader(board.GuestAccess),
 		report:   report,
 	}
 	if err := s.send(iac, will, binaryTransmission, iac, will, echo, iac, will, suppressGoAhead, iac, do, suppressGoAhead); err != nil {
@@ -68,7 +70,7 @@ func runSession(ctx context.Context, conn io.ReadWriter, catalog *catalog, repor
 			break
 		}
 	}
-	boards, err := s.reader.boards(ctx)
+	boards, err := s.reader.Boards(ctx)
 	if err != nil {
 		return err
 	}
@@ -112,7 +114,7 @@ func (s *session) screen() string {
 		writeList(&screen, s.boardIndex, s.boards)
 	case 1:
 		current := s.boards[s.boardIndex]
-		screen.WriteString("\x1b[1;36m看板：" + termutil.ClipTitle(current.title, termutil.Columns-6) + termutil.ResetStyle + "\n\n")
+		screen.WriteString("\x1b[1;36m看板：" + termutil.ClipTitle(current.Title, termutil.Columns-6) + termutil.ResetStyle + "\n\n")
 		writeList(&screen, s.articleIndex, s.articles)
 	case 2:
 		screen.WriteString("\x1b[1;36m" + termutil.ClipTitle(s.articleTitle, termutil.Columns) + termutil.ResetStyle + "\n\n")
@@ -125,7 +127,7 @@ func (s *session) screen() string {
 	return screen.String()
 }
 
-func writeList(screen *strings.Builder, selected int, entries []catalogEntry) {
+func writeList(screen *strings.Builder, selected int, entries []contentpkg.Entry) {
 	total := len(entries)
 	start := selected / contentRows * contentRows
 	if total == 0 {
@@ -136,7 +138,7 @@ func writeList(screen *strings.Builder, selected int, entries []catalogEntry) {
 		if i == selected {
 			prefix = "\x1b[1;33m> "
 		}
-		screen.WriteString(prefix + termutil.ClipTitle(entries[i].title, termutil.Columns-2) + termutil.ResetStyle + "\n")
+		screen.WriteString(prefix + termutil.ClipTitle(entries[i].Title, termutil.Columns-2) + termutil.ResetStyle + "\n")
 	}
 	screen.WriteString("\n上下鍵選擇　Enter 開啟　左鍵返回　Q 離站")
 }
@@ -145,18 +147,18 @@ func (s *session) lastPage() int {
 	return (max(1, len(s.lines)) - 1) / contentRows
 }
 
-func (s *session) listTitles(entries []catalogEntry, kind string) []catalogEntry {
+func (s *session) listTitles(entries []contentpkg.Entry, kind string) []contentpkg.Entry {
 	if s.big5 {
 		for i := range entries {
 			entry := &entries[i]
-			entry.title = encoding.PrepareBig5(entry.title, fmt.Sprintf("%s %d 標題", kind, entry.id), s.report)
+			entry.Title = encoding.PrepareBig5(entry.Title, fmt.Sprintf("%s %d 標題", kind, entry.ID), s.report)
 		}
 	}
 	return entries
 }
 
 func (s *session) loadArticles(ctx context.Context) error {
-	articles, err := s.reader.articles(ctx, s.boards[s.boardIndex].id)
+	articles, err := s.reader.Articles(ctx, s.boards[s.boardIndex].ID)
 	if err != nil {
 		return err
 	}
@@ -183,21 +185,21 @@ func (s *session) navigate(ctx context.Context, pressed termutil.Key) error {
 			s.level = 0
 		case pressed == termutil.KeyOpen && len(s.articles) > 0:
 			entry := s.articles[s.articleIndex]
-			article, err := s.reader.article(ctx, entry.id)
-			if errors.Is(err, sql.ErrNoRows) {
+			article, err := s.reader.Article(ctx, entry.ID)
+			if errors.Is(err, board.ErrNotFound) {
 				return s.loadArticles(ctx)
 			}
 			if err != nil {
 				return err
 			}
-			s.articleTitle = article.title
-			body := article.body
-			if byline := article.byline(); byline != "" {
+			s.articleTitle = article.Title
+			body := article.Body
+			if byline := article.Byline(); byline != "" {
 				body = byline + "\n\n" + body
 			}
 			if s.big5 {
-				s.articleTitle = encoding.PrepareBig5(article.title, fmt.Sprintf("文章 %d 標題", entry.id), s.report)
-				body = encoding.PrepareBig5(body, fmt.Sprintf("文章 %d 內文", entry.id), s.report)
+				s.articleTitle = encoding.PrepareBig5(article.Title, fmt.Sprintf("文章 %d 標題", entry.ID), s.report)
+				body = encoding.PrepareBig5(body, fmt.Sprintf("文章 %d 內文", entry.ID), s.report)
 			}
 			s.lines = termutil.ArticleLines(body)
 			s.page = 0
