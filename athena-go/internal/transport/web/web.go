@@ -26,6 +26,8 @@ type webLink struct {
 }
 
 type webPage struct {
+	Online                                                                                 bool
+	OnlineNames                                                                            []string
 	Archive                                                                                bool
 	ArchiveFolder, ArchiveParent                                                           int64
 	ArchiveFolders                                                                         []webLink
