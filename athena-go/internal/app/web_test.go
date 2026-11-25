@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"athena-go/internal/article"
 	"athena-go/internal/transport/web"
 )
 
@@ -108,5 +109,51 @@ func TestWebPublicNavigation(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestWebArticlePresentation(t *testing.T) {
+	ctx := t.Context()
+	c, err := openStation(ctx, "", nil, t.Logf)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	op, err := c.Bootstrap(ctx, "operator", "synthetic administrator password")
+	if err != nil {
+		t.Fatal(err)
+	}
+	id, err := c.CreateBoard(ctx, op, "合成看板", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	post, err := c.Post(ctx, op, id, 0, "合成文章", "\x1b[31;1m紅色中文\x1b[0m\n普通文字 https://example.org/read")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, item := range []struct {
+		kind article.Evaluation
+		body string
+	}{{article.Push, "合成推文"}, {article.Boo, "合成噓文"}, {article.Comment, "合成留言"}} {
+		if _, err := c.React(ctx, op, post, item.kind, item.body); err != nil {
+			t.Fatal(err)
+		}
+	}
+	w := httptest.NewRecorder()
+	web.Handler(c.GuestReader()).ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/articles/1", nil))
+	if w.Code != http.StatusOK {
+		t.Fatalf("HTTP %d", w.Code)
+	}
+	body := w.Body.String()
+	for _, want := range []string{`<span style="color:#ef7777;font-weight:700;">紅色中文</span>` + "\n普通文字", `href="https://example.org/read"`, "operator", " UTC", "推文", "合成推文", "合成噓文", "合成留言", "<strong>推</strong>", "<strong>噓</strong>", "<strong>留言</strong>"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("missing %q", want)
+		}
+	}
+	if strings.Contains(body, "\x1b") {
+		t.Error("raw ANSI in rendered page")
+	}
+	if strings.Index(body, "</pre>") > strings.Index(body, "合成留言") {
+		t.Error("reaction rendered in original text")
 	}
 }
