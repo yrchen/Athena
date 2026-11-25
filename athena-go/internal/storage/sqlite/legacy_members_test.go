@@ -35,8 +35,9 @@ func TestLegacyMemberTransition(t *testing.T) {
 	if _, err := c.ImportLegacyMembers(ctx, strings.NewReader("source_id,name\n43,member43\n44,administrator\n")); err == nil {
 		t.Fatal("collision accepted")
 	}
-	if _, _, err := c.Credentials(ctx, "member43"); err == nil {
-		t.Fatal("partial import")
+	var leftovers int
+	if err := c.db.QueryRowContext(ctx, `SELECT (SELECT count(*) FROM accounts WHERE name='member43') + (SELECT count(*) FROM legacy_members WHERE source_id=43)`).Scan(&leftovers); err != nil || leftovers != 0 {
+		t.Fatalf("partial import: %d %v", leftovers, err)
 	}
 	if _, err := s.Authenticate(ctx, "member42", "synthetic-password"); err == nil {
 		t.Fatal("unclaimed member authenticated")
