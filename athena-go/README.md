@@ -22,6 +22,39 @@ go run .
 | ← | 返回上層。 |
 | Q | 離站。 |
 
+## Docker
+
+在 `athena-go/` 透過 Docker Compose 建置並啟動：
+
+```sh
+docker compose up -d --build
+```
+
+第一次試用時可改用 `ATHENA_DEMO=1 docker compose up -d --build` 建立含合成文章的資料庫。示範資料只在初始化新資料庫時加入，之後的啟動會重用既有內容。
+
+| 介面 | 本機預設位址 |
+| --- | --- |
+| Telnet | `127.0.0.1:2323` |
+| SSH | `127.0.0.1:2222` |
+| Web | `http://127.0.0.1:8080/` |
+
+建立首位站務：
+
+```sh
+docker compose run --rm athena bootstrap operator
+ssh -p 2222 operator@127.0.0.1
+```
+
+容器首次啟動會在持久化的 `/data` 產生 SSH 主機金鑰。SQLite 與金鑰共用 `athena-data` named volume，重新建立容器會保留。可透過 `ATHENA_TELNET_PORT`、`ATHENA_SSH_PORT` 和 `ATHENA_WEB_PORT` 調整主機端連接埠。
+
+```sh
+docker compose run --rm athena check
+docker compose run --rm athena backup /data/athena-backup.sqlite
+docker compose down
+```
+
+上列停止指令會保留 volume。Docker 映像以 UID/GID 10001 執行，若改用主機 bind mount，資料目錄需允許此身分讀寫。完整維運見 [單機維運](OPERATIONS.md)。
+
 ## SQLite 資料庫
 
 ```sh

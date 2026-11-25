@@ -4,6 +4,17 @@
 
 以候選 commit 建置執行檔，準備可持久化的目錄，將 SQLite、SSH 主機金鑰及服務啟動設定放在站務管理的受保護位置。初次啟動及建立首位站務的方式見 [README](README.md)。範例位址使用本機 loopback。
 
+## 容器維運
+
+Docker Compose 版以 named volume 保存 `/data/athena.sqlite` 和 SSH 主機金鑰 `/data/ssh_host_ed25519_key`。主要維運指令如下，於 `athena-go/` 執行。
+
+```sh
+docker compose run --rm athena backup /data/new.sqlite
+docker compose run --rm athena -db /data/new.sqlite check
+```
+
+快照會存在資料 volume。依單機備份流程另行保存到受保護的備份位置，並保存主機金鑰及 Compose 設定。還原前停止服務，將快照副本與原主機金鑰放入乾淨的 volume 再啟動。保留前一版映像以便版本回復。
+
 ## 備份與還原
 
 1. 執行 `./athena -db /srv/athena/athena.sqlite backup /safe/new.sqlite`。指令建立一致性快照、驗證資料庫，並拒絕覆寫目的檔案。同步保存同一套啟動設定及 SSH 主機金鑰。備份檔只能由授權的站務讀取。
