@@ -2,6 +2,8 @@
 
 ## 目標與基準
 
+早期 Go 版交付順序及決策見 [歷史實作規劃](go-implementation-plan.md)。
+
 以 `c6f4699eb5ecc2780fffe54a7bfed3efe13edcfc` 的 Go 版為基礎，研究 [PTT 核心](research/pttbbs.md) 與 [pttweb](research/pttweb.md) 的分工，由現有功能漸進演進而非再次從零開發。
 
 ## 第一輪：已確認的原則（Q1–Q6）
