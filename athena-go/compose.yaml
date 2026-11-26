@@ -1,0 +1,17 @@
+services:
+  athena:
+    image: athena-go:local
+    build:
+      context: .
+    environment:
+      ATHENA_DEMO: "${ATHENA_DEMO:-0}"
+      ATHENA_WEB_LOCAL_HTTP: "${ATHENA_WEB_LOCAL_HTTP:-0}"
+    ports:
+      - "127.0.0.1:${ATHENA_TELNET_PORT:-2323}:2323"
+      - "127.0.0.1:${ATHENA_SSH_PORT:-2222}:2222"
+      - "127.0.0.1:${ATHENA_WEB_PORT:-8080}:8080"
+    volumes:
+      - athena-data:/data
+
+volumes:
+  athena-data:

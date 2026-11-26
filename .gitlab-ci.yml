@@ -1,0 +1,18 @@
+workflow:
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_COMMIT_BRANCH && $CI_OPEN_MERGE_REQUESTS && $CI_PIPELINE_SOURCE == "push"'
+      when: never
+    - if: '$CI_COMMIT_BRANCH'
+
+go:verify:
+  # Available ARM runners cannot run Go race detection with their 47-bit VMA.
+  tags: [amd64]
+  image: golang:1.27.4-bookworm
+  script:
+    - cd athena-go
+    - go version
+    - test -z "$(gofmt -l .)"
+    - go build -o /tmp/athena ./cmd/athena
+    - go test -race -count=1 ./...
+    - go vet ./...
