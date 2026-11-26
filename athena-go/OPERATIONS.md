@@ -1,6 +1,8 @@
 # 單機維運與釋出驗收
 
-## 佈署
+本文件適用於 R29 整合候選版；實際演練證據、版本與未驗證事項見 [整合驗收紀錄](../docs/INTEGRATED-VALIDATION.md)。目前尚未正式發布或部署。
+
+## 部署
 
 以候選 commit 建置執行檔，準備可持久化的目錄，將 SQLite、SSH 主機金鑰及服務啟動設定放在站務管理的受保護位置。初次啟動及建立首位站務的方式見 [README](README.md)。範例位址使用本機 loopback。
 
@@ -51,7 +53,7 @@ python3 tests/docker_smoke.py --platform linux/arm64
 python3 tests/docker_smoke.py --platform linux/amd64
 ```
 
-在 ARM64 主機上的 AMD64 容器屬模擬或轉譯環境，不能視為原生 AMD64 驗收。可另外指定 `--baseline-image` 使用已保留的上一版本機映像，在同資料卷驗證升級；演練只使用合成資料與獨立 Compose 資源。記錄兩架構的實際映像與執行環境、最終 SHA、CI、回歸、備份還原時間，以及未執行項目。正式發布及 Registry 推送另依發布授權執行。此腳本還原至獨立資料庫檔，但沿用合成資料卷與 SSH 主機金鑰；乾淨 volume 與主機金鑰的完整災難回復須另行演練。
+在 ARM64 主機上的 AMD64 容器屬模擬或轉譯環境，不能視為原生 AMD64 驗收。可另外指定 `--baseline-image` 使用已保留的上一版本機映像，在同資料卷驗證升級；演練只使用合成資料與獨立 Compose 資源。記錄兩架構的實際映像與執行環境、最終 SHA、CI、回歸、備份還原時間，以及未執行項目。正式發布及 Registry 推送另依發布授權執行。此腳本還原至獨立資料庫檔，但沿用合成資料卷與 SSH 主機金鑰；另有一次 ARM64 合成資料乾淨 volume 災難復原演練通過（見整合驗收紀錄）。正式站仍須自行驗證備份、回復與 HTTPS 反向代理。
 
 `GET /healthz` 為不含站台內容的健康探測，資料庫可讀時回傳 200，失敗回傳 503；預設容器以 `athena -db /data/athena.sqlite health http://127.0.0.1:8080/healthz` 探測。HTTPS 容器應將 HEALTHCHECK 改為對應 HTTPS URL，並確保探測程序信任維運方的憑證鏈及主機名稱。健康探測非完整性檢查，不取代維護期間的 `check`。
 

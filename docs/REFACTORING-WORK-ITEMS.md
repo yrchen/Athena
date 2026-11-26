@@ -2,6 +2,8 @@
 
 依 [已確認的重構規劃](REFACTORING.md) Q1–Q38。基準 `c6f4699eb5ecc2780fffe54a7bfed3efe13edcfc`，實作開始時重新確認整合分支與最新 SHA。以下 R 編號是規劃識別碼，不是 GitLab issue 編號；轉入 GitLab 時建立對應關聯，不重複現有 #4–#10 工作範圍。
 
+目前狀態（2026-11-26）：R01–R29 已合併至整合分支，R30 待個別發布授權。以下建立時的狀態與相依規格為歷史紀錄，最新實作證據見 [整合驗收紀錄](INTEGRATED-VALIDATION.md)。
+
 ## GitLab 工作追蹤
 
 M1 已建立 [GitLab milestone](https://gitlab.atcity.org/yrchen/Athena/-/milestones/1)，承接既有規劃 [#2](https://gitlab.atcity.org/yrchen/Athena/-/issues/2)。整合 [!4](https://gitlab.atcity.org/yrchen/Athena/-/merge_requests/4) 與 Docker [!5](https://gitlab.atcity.org/yrchen/Athena/-/merge_requests/5) 仍為 Draft；2026-11-25 核對 SHA 分別為 `878731a561a01bd7e083595ec49494a2777b39fc` 與 `c6f4699eb5ecc2780fffe54a7bfed3efe13edcfc`。
@@ -143,4 +145,4 @@ GitLab [milestone 8](https://gitlab.atcity.org/yrchen/Athena/-/milestones/8)，[
 
 ## 不在此次規劃交付範圍
 
-M1 GitLab 工作項目已建立；實作變更、映像發布、合併及正式部署尚未執行。細部欄位、保留期限、精華來源更新、中文搜尋策略、歷史私有資料格式與各功能 UX 在相應 issue 設計時確認，不擅自做出難以回復的決定。
+此表保留已確認的工作範圍與原始驗收條件。R01–R29 已合併，依 [整合驗收紀錄](INTEGRATED-VALIDATION.md) 查閱目前完成範圍及未驗證項目；R30、版本化 Registry 映像發布、正式部署及真實舊站資料操作仍未執行。尚未支援的舊資料格式及永久清除等行為不因本次驗收而納入交付。

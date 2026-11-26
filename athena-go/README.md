@@ -1,12 +1,12 @@
 # Athena Go 版
 
-Athena BBS 的 Go 版提供唯讀 Telnet、UTF-8 SSH 會員操作和公開 Web 閱讀。可用合成資料試用，或指定本機 SQLite 檔案。
+Athena BBS 的 Go 版提供 Big5／UTF-8 唯讀 Telnet、UTF-8 SSH 會員操作、Web 公開閱讀及 HTTPS 會員操作，以及公開唯讀 API 與 Feed。可用合成資料試用，或指定本機 SQLite 檔案。
 
-程式入口、權限與資料流見 [架構圖](ARCHITECTURE.md)。
+程式入口、權限與資料流見 [架構](ARCHITECTURE.md)，遷移見 [舊站資料匯入](LEGACY.md)，版本與驗收狀態見 [整合驗收紀錄](../docs/INTEGRATED-VALIDATION.md)。正式版本尚未發布。
 
 ## 執行
 
-在此目錄使用 Go 1.26 或更新版本。SQLite 驅動程式需要啟用 CGO 並具備 C 編譯器。以下指令使用記憶體資料庫啟動示範站。
+在此目錄使用 Go 1.26 或更新版本（`go.mod` 的最低版本；CI 與 Docker 建置使用 Go 1.27.4）。SQLite 驅動程式需要啟用 CGO 並具備 C 編譯器。以下指令使用記憶體資料庫啟動示範站。
 
 ```sh
 go run ./cmd/athena
@@ -65,7 +65,7 @@ docker compose down
 go run ./cmd/athena -db ./athena.sqlite
 ```
 
-首次啟動會建立空資料庫並套用目前 schema（版本 14）。既有資料庫透過版本化 migration 保留原看板、文章與帳號 ID，並補上看板名稱、分類、說明、狀態與系統管理員角色。R07 先提供領域更新與分類查詢契約，既有終端與 Web 操作方式不變。若要在新檔案放入內嵌的合成資料，加上 `-demo`。重啟時會重用現有資料庫，示範資料只在初始化時寫入一次。Telnet 工作階段只讀取公開看板與可見文章。
+首次啟動會建立空資料庫並套用目前 schema（版本 14）。既有資料庫透過版本化 migration 保留原看板、文章與帳號 ID，並補上看板名稱、分類、說明、狀態與系統管理員角色。後續 migration 亦建立推文、文章生命週期、個人閱讀、精華區及舊站來源對照；詳見 [資料模型](ARCHITECTURE.md#sqlite-資料模型與遷移)。若要在新檔案放入內嵌的合成資料，加上 `-demo`。重啟時會重用現有資料庫，示範資料只在初始化時寫入一次。Telnet 工作階段只讀取公開看板與可見文章。
 
 ## SSH 會員與站務
 
@@ -88,7 +88,7 @@ ssh -p 2222 operator@127.0.0.1
 
 系統管理員可用 `staff 帳號 on`／`staff 帳號 off` 任免站務；被任免者須重新登入。站務用 `mkboard public` 或 `mkboard members` 建板，用 `moderator 看板編號 帳號` 指派板主、`unmoderator 看板編號 帳號` 取消指派；同一會員可管理多個受指派看板。板主可用 `hide 文章編號` 和 `restore 文章編號` 更新自己管理看板的文章，並用 `audit 文章編號` 查看板務紀錄。
 
-維運步驟見 [單機維運](OPERATIONS.md)。舊資料預檢與匯入見 [舊站公開內容匯入](LEGACY.md)。
+維運步驟見 [單機維運](OPERATIONS.md)。舊資料預檢與匯入見 [舊站資料匯入](LEGACY.md)。
 
 會員可用 push／boo／comment 文章編號新增推、噓或中立留言，以 reactions 文章編號查詢推文；推文獨立保存，不修改原文。
 
@@ -124,6 +124,22 @@ SSH 指令：`archive 看板編號 分類編號`（0 為根目錄）、`archive-
 
 登入 SSH 後用 `send 帳號` 寄給一位會員，`inbox` 查看自己的收件匣，`mail 信件編號` 開啟信件。主旨最多 120 字，內文最多 16 KiB。
 
+## 即時通訊（R26）
+
+會員使用 Web 頁首「即時通訊」，或 SSH 指令 `waterball 帳號 訊息`、`talk 帳號 訊息`、`room join`／`room leave`、`chat 訊息`、`messages`。Web 按「接收新訊息」、SSH 輸入 `messages` 取得待收訊息，接收後移除該批訊息；目前採主動接收而非伺服器推播。水球與私談需對方在線，聊天室須先加入。訊息限 120 字，每位會員最多暫存 100 則；佇列滿時拒絕寄送。站務可用 `mute 帳號 on/off` 或 Web 通訊管理禁言／解除禁言。
+
+即時訊息不寫入 SQLite 或站內信。會員多重連線共享待收訊息及聊天室狀態；完全離線後再次登入不延續舊訊息或聊天室參與。禁言為程序內管理狀態，重啟清空。Telnet 不提供即時通訊。
+
+## 瀏覽器 BBS 終端（R27）
+
+使用 HTTPS 會員站台登入後，選擇頁首「BBS 終端」。點選畫面後可用方向鍵、Enter、PgUp/PgDn、C、A、Q，或使用同頁按鈕；搜尋使用欄位與關鍵字表單。欄數 40–240、列數 10–100，預設 80×24，可透過「調整尺寸」重新排版。畫面採既有 ANSI 色彩呈現與逐次 HTTPS 表單操作，不需額外終端代理或 SSH 連線。離站清除瀏覽狀態，Web 登出清除登入工作階段；普通 HTTP 不提供此功能。終端為會員閱讀介面，寫入仍使用既有 Web/SSH 操作；Telnet 保持訪客唯讀。
+
+## 公開唯讀 API 與 Feed（R28）
+
+公開看板可透過 `GET /api/v1/boards?page=1` 取得清單、`GET /api/v1/boards/{id}/articles?page=1` 取得文章清單、`GET /api/v1/articles/{id}` 取得文章。JSON 清單包含 `entries`、`page`、`has_next`，每頁 20 筆，超出最後一頁回傳 404，項目提供 `id`、`title`、`url`；文章另提供 `board_id`、`author`、`body`、`created_at`（Unix 秒，未知為 null）。連結使用既有永久 ID 與 HTML 路徑。
+
+公開看板提供 `/boards/{id}/atom.xml?page=1` 與 `/boards/{id}/rss.xml?page=1`，使用相同文章排序與分頁，正式站台與 HTTPS 反向代理使用 `-web-public-origin https://bbs.example.org` 指定公開 HTTP(S) origin，未指定時依目前請求的站台主機及協定產生連結；RSS 及 Atom 提供頁面導航。來源沒有日期時，RSS 省略日期、Atom 使用 Unix epoch 表示未知。所有端點固定使用訪客讀取規則，不因登入會員而擴大範圍；不提供內部寫入、私信或管理 API。
+
 ## 驗證
 
 ```sh
@@ -141,27 +157,12 @@ test -z "$(gofmt -l cmd internal)"
 
 ```sh
 python3 -m unittest discover -s tests -p 'test_smoke_terminal.py'
-python3 tests/docker_smoke.py
+python3 tests/docker_smoke.py --platform linux/arm64
+python3 tests/docker_smoke.py --platform linux/amd64
 ```
 
 若已有基準版的本機映像，另可使用 `python3 tests/docker_smoke.py --baseline-image <image>`，先由基準映像建立資料，再切換至新映像使用相同資料卷。
 
-此測試使用獨立映像名稱、Compose 專案及臨時資料卷；以合成帳號與文章驗收空站、Big5/UTF-8 Telnet、Web、SSH 註冊與發文、站內信、備份及容器重建後的 SQLite 資料與主機金鑰。測試只清理自己的容器與資料卷，不會停止或重用展示服務。
+此測試使用獨立映像名稱、Compose 專案及臨時資料卷；以合成帳號與文章驗收空站、Big5/UTF-8 Telnet、Web、SSH 註冊與發文、站內信、備份還原、健康檢查、SIGTERM 正常關閉，以及容器重建後的 SQLite 資料與主機金鑰。AMD64 在 ARM64 主機執行時為模擬或轉譯驗收。測試只清理自己的容器與資料卷，不會停止或重用展示服務。
 
 [第一版的範圍與決策](../docs/adr/0001-go-telnet-first-milestone.md)
-
-### 即時通訊（R26）
-
-會員使用 Web 頁首「即時通訊」，或 SSH 指令 `waterball 帳號 訊息`、`talk 帳號 訊息`、`room join`／`room leave`、`chat 訊息`、`messages`。Web 按「接收新訊息」、SSH 輸入 `messages` 取得待收訊息，接收後移除該批訊息；目前採主動接收而非伺服器推播。水球與私談需對方在線，聊天室須先加入。訊息限 120 字，每位會員最多暫存 100 則；佇列滿時拒絕寄送。站務可用 `mute 帳號 on/off` 或 Web 通訊管理禁言／解除禁言。
-
-即時訊息不寫入 SQLite 或站內信。會員多重連線共享待收訊息及聊天室狀態；完全離線後再次登入不延續舊訊息或聊天室參與。禁言為程序內管理狀態，重啟清空。Telnet 不提供即時通訊。
-
-### 瀏覽器 BBS 終端（R27）
-
-使用 HTTPS 會員站台登入後，選擇頁首「BBS 終端」。點選畫面後可用方向鍵、Enter、PgUp/PgDn、C、A、Q，或使用同頁按鈕；搜尋使用欄位與關鍵字表單。欄數 40–240、列數 10–100，預設 80×24，可透過「調整尺寸」重新排版。畫面採既有 ANSI 色彩呈現與逐次 HTTPS 表單操作，不需額外終端代理或 SSH 連線。離站清除瀏覽狀態，Web 登出清除登入工作階段；普通 HTTP 不提供此功能。終端為會員閱讀介面，寫入仍使用既有 Web/SSH 操作；Telnet 保持訪客唯讀。
-
-### 公開唯讀 API 與 Feed（R28）
-
-公開看板可透過 `GET /api/v1/boards?page=1` 取得清單、`GET /api/v1/boards/{id}/articles?page=1` 取得文章清單、`GET /api/v1/articles/{id}` 取得文章。JSON 清單包含 `entries`、`page`、`has_next`，每頁 20 筆，超出最後一頁回傳 404，項目提供 `id`、`title`、`url`；文章另提供 `board_id`、`author`、`body`、`created_at`（Unix 秒，未知為 null）。連結使用既有永久 ID 與 HTML 路徑。
-
-公開看板提供 `/boards/{id}/atom.xml?page=1` 與 `/boards/{id}/rss.xml?page=1`，使用相同文章排序與分頁，正式站台與 HTTPS 反向代理使用 `-web-public-origin https://bbs.example.org` 指定公開 HTTP(S) origin，未指定時依目前請求的站台主機及協定產生連結；RSS 及 Atom 提供頁面導航。來源沒有日期時，RSS 省略日期、Atom 使用 Unix epoch 表示未知。所有端點固定使用訪客讀取規則，不因登入會員而擴大範圍；不提供內部寫入、私信或管理 API。
