@@ -9,3 +9,6 @@
 *.bak
 *.old
 
+# Local knowledge graph
+graphify-out/
+

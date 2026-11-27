@@ -5,6 +5,8 @@
 - 使用繁體中文與台灣用語。先確認 Git 根目錄、分支、基準 SHA 與工作目錄狀態。開發優先使用獨立 worktree，保留主 checkout 和既有修改。
 - 分支工作流程遵循 [git-flow-next](https://git-flow.sh/docs/commands/)。建立分支前先核對 repo 的 Git Flow 設定與基準分支。尚未初始化時，依本次授權的基準作業，將工作流程初始化列為獨立變更。
 - 修改 Go 版行為前，讀取 [第一版 ADR](docs/adr/0001-go-telnet-first-milestone.md)。調整站內用語時，查閱並同步更新 [GLOSSARY.md](GLOSSARY.md)。修改舊 C 版安裝或操作流程時，先依 Big5 讀取 [doc/INSTALL](doc/INSTALL)。
+- 架構、呼叫關係與程式碼導覽：若目前 checkout 有 `graphify-out/graph.json`，優先使用 `graphify query "<問題>"` 或 `graphify explain "<符號>"` 定位，再以原始碼核對；圖譜缺失或過時時使用原始碼搜尋，或以 graphify 技能建立／更新目前 checkout 的圖譜。
+- Graphify 本機設定：`graphify --version` 確認安裝，`graphify hook status` 確認主 checkout 的自動更新 hooks；文件語意變更使用 `$graphify --update`。獨立 worktree 的圖譜各自維護，產物放在忽略的 `graphify-out/`。
 
 ## 編碼與文件
 
