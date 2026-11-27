@@ -180,7 +180,7 @@ func TestWebArticleKeepsTerminalArt(t *testing.T) {
 		t.Fatal(err)
 	}
 	art := "+--------+\n|  中文  |\n+--------+"
-	styledArt := art + "\n\x1b[4m底線\x1b[0m \x1b[9m刪除線\x1b[0m"
+	styledArt := art + "\n\x1b[4m底線\x1b[0m　\x1b[9m刪除線\x1b[0m"
 	if _, err := c.Post(ctx, op, id, 0, "合成圖案", styledArt); err != nil {
 		t.Fatal(err)
 	}
@@ -192,7 +192,7 @@ func TestWebArticleKeepsTerminalArt(t *testing.T) {
 			t.Errorf("missing %q", want)
 		}
 	}
-	if !strings.Contains(regexp.MustCompile(`<[^>]+>`).ReplaceAllString(body, ""), art) {
+	if text := regexp.MustCompile(`<[^>]+>`).ReplaceAllString(body, ""); !strings.Contains(text, art) || !strings.Contains(text, "底線　刪除線") {
 		t.Error("article visual text changed")
 	}
 	if w.Code != http.StatusOK {

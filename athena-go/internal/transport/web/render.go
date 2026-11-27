@@ -227,7 +227,7 @@ func renderArticle(body string) []articleRun {
 	var style ansiStyle
 	appendText := func(text string) {
 		text = strings.Map(func(r rune) rune {
-			if r == '\n' || r == '\t' || unicode.IsPrint(r) {
+			if r == '\n' || r == '\t' || unicode.IsPrint(r) || unicode.Is(unicode.Zs, r) {
 				return r
 			}
 			return -1
