@@ -180,13 +180,14 @@ func TestWebArticleKeepsTerminalArt(t *testing.T) {
 		t.Fatal(err)
 	}
 	art := "+--------+\n|  中文  |\n+--------+"
-	if _, err := c.Post(ctx, op, id, 0, "合成圖案", art); err != nil {
+	styledArt := art + "\n\x1b[4m底線\x1b[0m \x1b[9m刪除線\x1b[0m"
+	if _, err := c.Post(ctx, op, id, 0, "合成圖案", styledArt); err != nil {
 		t.Fatal(err)
 	}
 	w := httptest.NewRecorder()
 	web.Handler(c.GuestReader()).ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/articles/1", nil))
 	body := html.UnescapeString(w.Body.String())
-	for _, want := range []string{`<pre class="article-art">`, `<span class="double-cell" style="--cells:4">中文</span>`, `.article-art { white-space:pre; overflow-wrap:normal; overflow-x:auto;`, `monospace`} {
+	for _, want := range []string{`<pre class="article-art">`, `<span class="double-cell" style="--cells:4">中文</span>`, `.article-art { white-space:pre; overflow-wrap:normal; overflow-x:auto;`, `monospace`, `text-decoration:inherit;`, `<span style="text-decoration:underline ;"><span class="double-cell" style="--cells:4">底線</span></span>`, `<span style="text-decoration:line-through;"><span class="double-cell" style="--cells:6">刪除線</span></span>`} {
 		if !strings.Contains(body, want) {
 			t.Errorf("missing %q", want)
 		}
