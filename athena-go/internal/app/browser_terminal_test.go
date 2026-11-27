@@ -53,7 +53,7 @@ func TestBrowserTerminal(t *testing.T) {
 	response, err := client.PostForm(server.URL+"/login", url.Values{"name": {"reader"}, "password": {"synthetic member password"}})
 	read(response, err, 200)
 	response, err = client.Get(server.URL + "/retro")
-	if body := read(response, err, 200); strings.Contains(body, "合成終端看板") || !strings.Contains(body, "公開看板") {
+	if body := read(response, err, 200); strings.Contains(body, "合成終端看板") || !strings.Contains(body, "公開看板") || strings.Contains(body, `href="/terminal" aria-current="page"`) {
 		t.Fatal("retro mode must use guest visibility even with member login")
 	}
 	response, err = client.Get(server.URL + "/terminal")
@@ -71,7 +71,7 @@ func TestBrowserTerminal(t *testing.T) {
 	if body := step("open"); !strings.Contains(body, "合成閱讀內容") || !strings.Contains(body, `value="40"`) || !strings.Contains(body, `value="10"`) {
 		t.Fatal("missing content or size")
 	}
-	if body := step("next"); !strings.Contains(body, "第 2/") {
+	if body := step("next"); !strings.Contains(body, `>第</span> 2/`) {
 		t.Fatal("missing next page")
 	}
 	if body := step("back"); !strings.Contains(body, "合成終端文章") {
@@ -97,7 +97,12 @@ func TestGuestRetroReading(t *testing.T) {
 	if _, err := c.CreateBoard(ctx, op, "合成會員限定看板", false); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := c.Post(ctx, op, public, 0, "合成公開文章", strings.Repeat("合成閱讀內容\n", 40)); err != nil {
+	post, err := c.Post(ctx, op, public, 0, "合成公開文章", strings.Repeat("合成閱讀內容\n", 40))
+	if err != nil {
+		t.Fatal(err)
+	}
+	late, err := c.Post(ctx, op, public, 0, "合成稍後隱藏文章", "合成稍後隱藏內容")
+	if err != nil {
 		t.Fatal(err)
 	}
 	hidden, err := c.Post(ctx, op, public, 0, "合成隱藏文章", "合成隱藏內容")
@@ -105,6 +110,13 @@ func TestGuestRetroReading(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := c.AssignModerator(ctx, op, public, op.Name); err != nil {
+		t.Fatal(err)
+	}
+	folder, err := c.CreateFolder(ctx, op, public, 0, "合成精華分類")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := c.SetArchivedArticle(ctx, op, public, folder, post, true); err != nil {
 		t.Fatal(err)
 	}
 	if err := c.Moderate(ctx, op, hidden, true, "合成驗收"); err != nil {
@@ -150,11 +162,25 @@ func TestGuestRetroReading(t *testing.T) {
 	step := func(key string) string {
 		return read(client.PostForm(server.URL+"/retro", url.Values{"key": {key}, "columns": {"80"}, "rows": {"24"}}))
 	}
-	check(step("open"), "合成公開文章")
+	check(step("open"), "合成公開文章", "合成稍後隱藏文章")
+	if err := c.Moderate(ctx, op, late, true, "合成驗收"); err != nil {
+		t.Fatal(err)
+	}
+	if body := read(client.Get(server.URL + "/retro")); strings.Contains(body, "合成稍後隱藏文章") {
+		t.Fatal("hidden title retained in guest list")
+	}
 	check(read(other.Get(server.URL+"/retro")), "合成公開看板")
-	check(step("open"), "合成閱讀內容", "第 1/")
-	check(step("next"), "第 2/")
+	check(step("open"), "合成閱讀內容", `>第</span> 1/`)
+	check(step("next"), `>第</span> 2/`)
 	check(step("back"), "合成公開文章")
+	check(step("archive"), "合成精華分類")
+	check(step("open"), "合成公開文章")
+	check(step("back"), "合成精華分類")
+	check(step("back"), "合成公開文章")
+	check(step("back"), "合成公開看板")
+	check(step("categories"), "全部看板")
+	check(step("open"), "合成公開看板")
+	check(read(client.PostForm(server.URL+"/retro", url.Values{"key": {"search"}, "field": {"2"}, "query": {"合成公開文章"}, "columns": {"80"}, "rows": {"24"}})), "合成公開文章", "搜尋結果")
 	check(step("quit"), `href="/retro"`, "公開看板")
 	check(read(client.Get(server.URL+"/retro")), "合成公開看板")
 }

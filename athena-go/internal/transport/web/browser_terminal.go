@@ -139,6 +139,12 @@ func renderBrowserTerminal(w http.ResponseWriter, r *http.Request, t *browserTer
 		return true
 	}
 	screen = strings.TrimPrefix(screen, "\x1b[0m\x1b[2J\x1b[H")
+	if path == "/retro" {
+		if last := strings.LastIndexByte(screen, '\n'); last >= 0 {
+			padding := max(0, t.size.Rows-1-strings.Count(screen, "\n"))
+			screen = screen[:last] + strings.Repeat("\n", padding) + screen[last:]
+		}
+	}
 	w.Header().Set("Content-Security-Policy", "default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'")
 	showPage(w, r, webPage{Title: title, Terminal: true, TerminalPath: path, Retro: path == "/retro", Columns: t.size.Columns, Rows: t.size.Rows, Body: renderArticle(screen)})
 	return false

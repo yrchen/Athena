@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -150,7 +151,7 @@ func TestWebArticlePresentation(t *testing.T) {
 		t.Fatalf("HTTP %d", w.Code)
 	}
 	body := w.Body.String()
-	for _, want := range []string{`<span style="color:#ef7777;font-weight:700;">紅色中文</span><span>` + "\n普通文字", `href="https://example.org/read"`, `href="https://example.org/topic_%28guide%29"`, `href="https://example.org/color/path"`, "operator", " UTC", "推文", "合成推文", "合成噓文", "合成留言", "<strong>推</strong>", "<strong>噓</strong>", "<strong>留言</strong>"} {
+	for _, want := range []string{`<span style="color:#ef7777;font-weight:700;"><span class="double-cell" style="--cells:8">紅色中文</span></span><span>` + "\n" + `<span class="double-cell" style="--cells:8">普通文字</span>`, `href="https://example.org/read"`, `href="https://example.org/topic_%28guide%29"`, `href="https://example.org/color/path"`, "operator", " UTC", "推文", "合成推文", "合成噓文", "合成留言", "<strong>推</strong>", "<strong>噓</strong>", "<strong>留言</strong>"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("missing %q", want)
 		}
@@ -185,10 +186,13 @@ func TestWebArticleKeepsTerminalArt(t *testing.T) {
 	w := httptest.NewRecorder()
 	web.Handler(c.GuestReader()).ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/articles/1", nil))
 	body := html.UnescapeString(w.Body.String())
-	for _, want := range []string{`<pre class="article-art">`, art, `.article-art { white-space:pre; overflow-wrap:normal; overflow-x:auto;`, `monospace`} {
+	for _, want := range []string{`<pre class="article-art">`, `<span class="double-cell" style="--cells:4">中文</span>`, `.article-art { white-space:pre; overflow-wrap:normal; overflow-x:auto;`, `monospace`} {
 		if !strings.Contains(body, want) {
 			t.Errorf("missing %q", want)
 		}
+	}
+	if !strings.Contains(regexp.MustCompile(`<[^>]+>`).ReplaceAllString(body, ""), art) {
+		t.Error("article visual text changed")
 	}
 	if w.Code != http.StatusOK {
 		t.Fatalf("status %d", w.Code)

@@ -19,7 +19,7 @@ import (
 //go:embed page.html
 var pageHTML string
 
-var pageTemplate = template.Must(template.New("page").Parse(pageHTML))
+var pageTemplate = template.Must(template.New("page").Funcs(template.FuncMap{"terminalCells": terminalCellRuns}).Parse(pageHTML))
 
 type webLink struct {
 	URL   string
