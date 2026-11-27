@@ -19,7 +19,7 @@ import (
 //go:embed page.html
 var pageHTML string
 
-var pageTemplate = template.Must(template.New("page").Parse(pageHTML))
+var pageTemplate = template.Must(template.New("page").Funcs(template.FuncMap{"terminalCells": terminalCellRuns}).Parse(pageHTML))
 
 type webLink struct {
 	URL   string
@@ -28,7 +28,8 @@ type webLink struct {
 
 type webPage struct {
 	PublicFeed                                                                             bool
-	Terminal, TerminalAvailable                                                            bool
+	Terminal, TerminalAvailable, Retro                                                     bool
+	TerminalPath                                                                           string
 	Columns, Rows                                                                          int
 	Communication                                                                          bool
 	Messages                                                                               []communication.Message
@@ -84,6 +85,7 @@ func Handler(guest board.Reader, origin ...string) http.Handler {
 	registerPublicAPI(routes, guest)
 	registerFeeds(routes, guest, origin)
 	registerArchiveRead(routes, readerFor)
+	registerGuestRetro(routes, guest)
 	routes.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
 		number, ok := pageNumber(w, r)
 		if !ok {

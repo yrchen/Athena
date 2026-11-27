@@ -2,9 +2,11 @@ package app
 
 import (
 	"fmt"
+	"html"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -149,7 +151,7 @@ func TestWebArticlePresentation(t *testing.T) {
 		t.Fatalf("HTTP %d", w.Code)
 	}
 	body := w.Body.String()
-	for _, want := range []string{`<span style="color:#ef7777;font-weight:700;">紅色中文</span><span>` + "\n普通文字", `href="https://example.org/read"`, `href="https://example.org/topic_%28guide%29"`, `href="https://example.org/color/path"`, "operator", " UTC", "推文", "合成推文", "合成噓文", "合成留言", "<strong>推</strong>", "<strong>噓</strong>", "<strong>留言</strong>"} {
+	for _, want := range []string{`<span style="color:#ef7777;font-weight:700;"><span class="double-cell" style="--cells:8">紅色中文</span></span><span>` + "\n" + `<span class="double-cell" style="--cells:8">普通文字</span>`, `href="https://example.org/read"`, `href="https://example.org/topic_%28guide%29"`, `href="https://example.org/color/path"`, "operator", " UTC", "推文", "合成推文", "合成噓文", "合成留言", "<strong>推</strong>", "<strong>噓</strong>", "<strong>留言</strong>"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("missing %q", want)
 		}
@@ -159,6 +161,42 @@ func TestWebArticlePresentation(t *testing.T) {
 	}
 	if strings.Index(body, "</pre>") > strings.Index(body, "合成留言") {
 		t.Error("reaction rendered in original text")
+	}
+}
+
+func TestWebArticleKeepsTerminalArt(t *testing.T) {
+	ctx := t.Context()
+	c, err := openStation(ctx, "", nil, t.Logf)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	op, err := c.Bootstrap(ctx, "operator", "synthetic administrator password")
+	if err != nil {
+		t.Fatal(err)
+	}
+	id, err := c.CreateBoard(ctx, op, "合成圖案看板", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	art := "+--------+\n|  中文  |\n+--------+"
+	styledArt := art + "\n\x1b[4m底線\x1b[0m　\x1b[9m刪除線\x1b[0m"
+	if _, err := c.Post(ctx, op, id, 0, "合成圖案", styledArt); err != nil {
+		t.Fatal(err)
+	}
+	w := httptest.NewRecorder()
+	web.Handler(c.GuestReader()).ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/articles/1", nil))
+	body := html.UnescapeString(w.Body.String())
+	for _, want := range []string{`<pre class="article-art">`, `<span class="double-cell" style="--cells:4">中文</span>`, `.article-art { white-space:pre; overflow-wrap:normal; overflow-x:auto;`, `monospace`, `text-decoration:inherit;`, `<span style="text-decoration:underline ;"><span class="double-cell" style="--cells:4">底線</span></span>`, `<span style="text-decoration:line-through;"><span class="double-cell" style="--cells:6">刪除線</span></span>`} {
+		if !strings.Contains(body, want) {
+			t.Errorf("missing %q", want)
+		}
+	}
+	if text := regexp.MustCompile(`<[^>]+>`).ReplaceAllString(body, ""); !strings.Contains(text, art) || !strings.Contains(text, "底線　刪除線") {
+		t.Error("article visual text changed")
+	}
+	if w.Code != http.StatusOK {
+		t.Fatalf("status %d", w.Code)
 	}
 }
 

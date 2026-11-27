@@ -11,6 +11,7 @@ import (
 	"unicode"
 
 	"athena-go/internal/article"
+	"athena-go/internal/terminal"
 )
 
 var sgrPattern = regexp.MustCompile("\x1b\\[[0-9;]*m")
@@ -19,6 +20,38 @@ var linkPattern = regexp.MustCompile(`https?://[^\s\p{Z}<>"\x00-\x1f，。！？
 type articleSpan struct {
 	Text  string
 	Style template.CSS
+}
+
+// Cell runs reserve two monospace columns for each fullwidth/wide character.
+// Text remains the original text (including combining marks), not padded bytes.
+type cellRun struct {
+	Text  string
+	Cells int
+}
+
+func terminalCellRuns(text string) []cellRun {
+	var runs []cellRun
+	start, cells := 0, 0
+	wide := false
+	for pos, r := range text {
+		columns := terminal.RuneColumns(r)
+		if columns == 0 {
+			continue
+		}
+		nextWide := columns == 2
+		if pos > start && nextWide != wide {
+			runs = append(runs, cellRun{Text: text[start:pos], Cells: cells})
+			start, cells = pos, 0
+		}
+		wide = nextWide
+		if wide {
+			cells += columns
+		}
+	}
+	if start < len(text) {
+		runs = append(runs, cellRun{Text: text[start:], Cells: cells})
+	}
+	return runs
 }
 
 type ansiStyle struct {
@@ -194,7 +227,7 @@ func renderArticle(body string) []articleRun {
 	var style ansiStyle
 	appendText := func(text string) {
 		text = strings.Map(func(r rune) rune {
-			if r == '\n' || r == '\t' || unicode.IsPrint(r) {
+			if r == '\n' || r == '\t' || unicode.IsPrint(r) || unicode.Is(unicode.Zs, r) {
 				return r
 			}
 			return -1
