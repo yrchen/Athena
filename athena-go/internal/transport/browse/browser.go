@@ -11,8 +11,8 @@ import (
 // Browser renders the same BBS reading state one complete input at a time.
 type Browser struct{ state session }
 
-func NewBrowser(ctx context.Context, reader board.Reader) (*Browser, error) {
-	s := session{reader: reader, heading: "會員看板", quitLabel: "Q 離站", size: termutil.Size{}.Normalized(), report: func(string, ...any) {}, write: func(string) error { return nil }}
+func NewBrowser(ctx context.Context, reader board.Reader, heading string) (*Browser, error) {
+	s := session{reader: reader, heading: heading, quitLabel: "Q 離站", size: termutil.Size{}.Normalized(), report: func(string, ...any) {}, write: func(string) error { return nil }}
 	boards, err := reader.Boards(ctx)
 	if err != nil {
 		return nil, err

@@ -62,6 +62,10 @@ const sessionLifetime = 12 * time.Hour
 const maxSessions = 4096
 
 func (s *sessions) create(p identity.Principal, now time.Time) (string, bool) {
+	return s.createWithLimits(p, now, sessionLifetime, maxSessions)
+}
+
+func (s *sessions) createWithLimits(p identity.Principal, now time.Time, lifetime time.Duration, limit int) (string, bool) {
 	var bytes [32]byte
 	if _, err := rand.Read(bytes[:]); err != nil {
 		return "", false
@@ -77,10 +81,10 @@ func (s *sessions) create(p identity.Principal, now time.Time) (string, bool) {
 			delete(s.entries, key)
 		}
 	}
-	if len(s.entries) >= maxSessions {
+	if len(s.entries) >= limit {
 		return "", false
 	}
-	entry := loginSession{principal: p, expires: now.Add(sessionLifetime), terminal: &browserTerminal{}}
+	entry := loginSession{principal: p, expires: now.Add(lifetime), terminal: &browserTerminal{}}
 	if s.open != nil {
 		entry.close = s.open(p, entry.expires)
 	}

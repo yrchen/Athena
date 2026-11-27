@@ -155,6 +155,8 @@ Telnet 每次重繪文章前重新透過訪客 Reader 確認當下可見性；�
 
 HTTPS Web 會員登入工作階段內保存個別瀏覽狀態，互斥處理每次輸入。`transport/browse` 提供逐次操作介面，重用原有選單、搜尋、精華區及終端尺寸規則；`transport/web` 透過固定表單操作與同源鍵盤腳本呈現，不提供主機命令或轉送任意網路連線。沿用會員世代驗證與登入期限，無資料庫 migration。
 
+訪客復古閱讀 `/retro` 重用逐次終端操作與 ANSI 渲染，但固定使用 GuestReader，與會員 `/terminal` 的身分、Cookie 及導覽狀態隔離。訪客工作階段有界且到期清理，不計入在線會員。現代文章以等寬字型與水平捲動保留文字排版。詳見 [Web 復古閱讀設計](../docs/WEB-RETRO-READING.md)。
+
 ## R28 公開整合
 
 `transport/web` 的 API 與 Atom/RSS 固定接收 GuestReader，而非依 Cookie 選擇會員 Reader。沿用既有分頁與公開可見性，僅序列化核准的欄位，不公開儲存層或寫入操作。無資料庫 migration。

@@ -2,6 +2,7 @@ package app
 
 import (
 	"fmt"
+	"html"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -159,6 +160,38 @@ func TestWebArticlePresentation(t *testing.T) {
 	}
 	if strings.Index(body, "</pre>") > strings.Index(body, "合成留言") {
 		t.Error("reaction rendered in original text")
+	}
+}
+
+func TestWebArticleKeepsTerminalArt(t *testing.T) {
+	ctx := t.Context()
+	c, err := openStation(ctx, "", nil, t.Logf)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	op, err := c.Bootstrap(ctx, "operator", "synthetic administrator password")
+	if err != nil {
+		t.Fatal(err)
+	}
+	id, err := c.CreateBoard(ctx, op, "合成圖案看板", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	art := "+--------+\n|  中文  |\n+--------+"
+	if _, err := c.Post(ctx, op, id, 0, "合成圖案", art); err != nil {
+		t.Fatal(err)
+	}
+	w := httptest.NewRecorder()
+	web.Handler(c.GuestReader()).ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/articles/1", nil))
+	body := html.UnescapeString(w.Body.String())
+	for _, want := range []string{`<pre class="article-art">`, art, `.article-art { white-space:pre; overflow-wrap:normal; overflow-x:auto;`, `monospace`} {
+		if !strings.Contains(body, want) {
+			t.Errorf("missing %q", want)
+		}
+	}
+	if w.Code != http.StatusOK {
+		t.Fatalf("status %d", w.Code)
 	}
 }
 

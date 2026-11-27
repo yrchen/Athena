@@ -52,6 +52,10 @@ func TestBrowserTerminal(t *testing.T) {
 	}
 	response, err := client.PostForm(server.URL+"/login", url.Values{"name": {"reader"}, "password": {"synthetic member password"}})
 	read(response, err, 200)
+	response, err = client.Get(server.URL + "/retro")
+	if body := read(response, err, 200); strings.Contains(body, "合成終端看板") || !strings.Contains(body, "公開看板") {
+		t.Fatal("retro mode must use guest visibility even with member login")
+	}
 	response, err = client.Get(server.URL + "/terminal")
 	if body := read(response, err, 200); !strings.Contains(body, "合成終端看板") {
 		t.Fatal("missing board")
@@ -73,4 +77,84 @@ func TestBrowserTerminal(t *testing.T) {
 	if body := step("back"); !strings.Contains(body, "合成終端文章") {
 		t.Fatal("missing return")
 	}
+}
+
+func TestGuestRetroReading(t *testing.T) {
+	ctx := t.Context()
+	c, err := openStation(ctx, "", nil, t.Logf)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	op, err := c.Bootstrap(ctx, "operator", "synthetic administrator password")
+	if err != nil {
+		t.Fatal(err)
+	}
+	public, err := c.CreateBoard(ctx, op, "合成公開看板", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.CreateBoard(ctx, op, "合成會員限定看板", false); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.Post(ctx, op, public, 0, "合成公開文章", strings.Repeat("合成閱讀內容\n", 40)); err != nil {
+		t.Fatal(err)
+	}
+	hidden, err := c.Post(ctx, op, public, 0, "合成隱藏文章", "合成隱藏內容")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := c.AssignModerator(ctx, op, public, op.Name); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.Moderate(ctx, op, hidden, true, "合成驗收"); err != nil {
+		t.Fatal(err)
+	}
+	server := httptest.NewServer(web.Handler(c.GuestReader()))
+	defer server.Close()
+	newClient := func() *http.Client {
+		jar, err := cookiejar.New(nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return &http.Client{Jar: jar}
+	}
+	client, other := newClient(), newClient()
+	read := func(response *http.Response, err error) string {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer response.Body.Close()
+		body, err := io.ReadAll(response.Body)
+		if err != nil || response.StatusCode != 200 {
+			t.Fatalf("status %d: %s (%v)", response.StatusCode, body, err)
+		}
+		return string(body)
+	}
+	check := func(body string, wants ...string) {
+		t.Helper()
+		for _, want := range wants {
+			if !strings.Contains(body, want) {
+				t.Errorf("missing %q", want)
+			}
+		}
+		for _, forbidden := range []string{"合成會員限定看板", "合成隱藏文章", "合成隱藏內容"} {
+			if strings.Contains(body, forbidden) {
+				t.Errorf("unexpected %q", forbidden)
+			}
+		}
+	}
+	check(read(client.Get(server.URL+"/")), `href="/retro"`)
+	check(read(client.Get(server.URL+"/retro")), "公開看板", "合成公開看板", `value="80"`, `value="24"`, `action="/retro"`, `id="terminal-screen"`, `class="retro"`, `--columns:80;--rows:24`, `href="/">現代閱讀`)
+	step := func(key string) string {
+		return read(client.PostForm(server.URL+"/retro", url.Values{"key": {key}, "columns": {"80"}, "rows": {"24"}}))
+	}
+	check(step("open"), "合成公開文章")
+	check(read(other.Get(server.URL+"/retro")), "合成公開看板")
+	check(step("open"), "合成閱讀內容", "第 1/")
+	check(step("next"), "第 2/")
+	check(step("back"), "合成公開文章")
+	check(step("quit"), `href="/retro"`, "公開看板")
+	check(read(client.Get(server.URL+"/retro")), "合成公開看板")
 }
